@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette prisme Apple TV</title>
+<meta name="claude:search" content="Maquette interactive de l'appli Apple TV prisme (lecteur IPTV) : une télé avec télécommande où l'on navigue dans films, séries, direct, guide, recherche, réglages. On y active des améliorations proposées, on donne son avis, on ajoute un fournisseur avec un catalogue énorme (fichier M3U ou JSON, ou catalogue géant d'essai) et on profite d'un catalogue TMDB déjà enregistré. Simulateur, prototype, media center.">
+<link rel="stylesheet" href="app.css"></head><body>
+<header><h1>Maquette prisme</h1><p id="hd">Appli Apple TV, à essayer et à modifier ensemble</p></header>
+<main>
+<div id="stage"><div id="tvw"><div id="tv"><div id="scr"><div id="bg"></div><div id="view"></div><div id="bar"></div><div id="layer"></div><div id="toast" role="status"></div></div></div><button id="shut" type="button">Fermer</button></div>
+<div id="rem" role="group" aria-label="Télécommande"><div class="ring2"><button data-k="up" aria-label="Haut"></button><button data-k="left" aria-label="Gauche"></button><button data-k="ok" aria-label="Valider">OK</button><button data-k="right" aria-label="Droite"></button><button data-k="down" aria-label="Bas"></button></div><div class="rb"><button data-k="back">Retour</button><button data-k="home">Accueil</button><button data-k="play">Lecture</button><button data-k="mic">Chercher</button><button id="bigb">Agrandir</button></div></div></div>
+<p class="hint">Touche directement l'écran, ou utilise la télécommande. Au clavier : flèches, Entrée, Échap.</p>
+<nav id="tabs" class="scroll" role="tablist"><button role="tab" id="t-idees" aria-controls="p-idees">Améliorations</button><button role="tab" id="t-prov" aria-controls="p-prov">Fournisseurs</button><button role="tab" id="t-tmdb" aria-controls="p-tmdb">Fiches TMDB</button></nav>
+
+<section id="p-idees" role="tabpanel"><h2>Que veux-tu ajouter ?</h2><p>Allume ou coupe une idée : la télé change aussitôt. Donne ton avis, je le retrouve ici quand on reprend le travail.</p><div id="ideas"></div>
+<h3>Ton idée ou ton changement</h3><textarea id="idee" rows="3" placeholder="Exemple : dans TV en direct, je voudrais voir les matchs du soir en premier"></textarea><div class="ln"><button id="addidee" class="pri" type="button">Enregistrer mon idée</button><span id="idst" role="status"></span></div><ul id="mesidees"></ul></section>
+
+<section id="p-prov" role="tabpanel" hidden><h2>Ajouter ton fournisseur</h2>
+<p>Une page web ne peut pas se connecter à ton fournisseur : tu télécharges sa liste, puis tu la choisis ici. Le catalogue est ensuite enregistré, même très gros.</p>
+<div class="two"><div><h3>1. Télécharge ta liste</h3><p>Colle le lien de ton fournisseur. Il sert seulement à fabriquer les boutons : il n'est ni enregistré ni envoyé.</p><label for="lnk">Lien du fournisseur</label><input id="lnk" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://serveur.com:8080/get.php?username=…&amp;password=…"><div id="links" role="status"></div></div>
+<div><h3>2. Choisis le ou les fichiers</h3><p>M3U, JSON ou .gz, plusieurs à la fois si besoin. Tout est lu sur ton appareil.</p><label for="pname">Nom du fournisseur</label><input id="pname" type="text" autocomplete="off" placeholder="Mon fournisseur"><div class="ln"><button id="pickb" class="pri" type="button">Choisir les fichiers</button><input id="files" type="file" multiple hidden aria-label="Fichiers du fournisseur"></div></div></div>
+<h3>Sans abonnement sous la main</h3><p>Un fournisseur géant fabriqué pour l'essai, avec doublons, langues mélangées et versions multiples.</p><div class="ln" id="bigs"></div>
+<h3>Tes catalogues enregistrés</h3><div id="plist"></div></section>
+
+<section id="p-tmdb" role="tabpanel" hidden><h2>Fiches TMDB enregistrées</h2><div id="tm"></div></section>
+</main>
+<footer>Données et images des films et séries : TMDB. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Les programmes télé affichés sont inventés.</footer>
+<script src="demo.js"></script><script src="core.js"></script><script src="ui.js"></script><script src="atelier.js"></script>
+</body></html>
