@@ -66,6 +66,12 @@ Dans prisme : **Réglages › iPhone et maison › Ambiance cinéma**. prisme pr
 - Les lampes doivent déjà être connues de Home Assistant.
 - Si le Pi est éteint, le film se lance normalement, sans l'ambiance.
 
+## Rangée de prisme en haut de l'écran d'accueil (Top Shelf)
+
+- prisme doit être dans la **première rangée** d'icônes de l'Apple TV, et ouverte au moins une fois.
+- À l'installation, garder l'extension : ne pas cocher « Supprimer les extensions » et prendre `prisme-AppleTV.ipa` (pas `sans-TopShelf`).
+- État : Réglages › Sauvegarde › « Rangée de l'écran d'accueil ».
+
 ## À savoir
 
 - Compte gratuit : 3 applis par appareil, 10 identifiants (prisme en prend 2 : l'appli et le module Top Shelf).

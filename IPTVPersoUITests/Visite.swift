@@ -105,7 +105,7 @@ final class Visite: XCTestCase {
         if ProcessInfo.processInfo.environment["ONLY"] == "reglages" { reglages(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "dit" { quATilDit(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "sauvegarde" { sauvegarde(); return }
-        if ProcessInfo.processInfo.environment["ONLY"] == "accueil" { accueils(); return }
+        if ProcessInfo.processInfo.environment["ONLY"] == "accueils" { accueils(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "duo" { duo(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "sources" { sources(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "envoi" { envoi(); return }
