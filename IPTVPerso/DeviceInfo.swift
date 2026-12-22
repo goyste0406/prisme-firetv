@@ -46,7 +46,7 @@ enum DeviceInfo {
         guard let pl = try? PropertyListSerialization.propertyList(from: Data(xml.utf8), format: nil) as? [String: Any],
               let exp = pl["ExpirationDate"] as? Date else { return "inconnue" }
         let days = Int(floor(exp.timeIntervalSinceNow / 86400))
-        if days < 0 { return "expirée · réinstalle prisme avec Apparition" }
+        if days < 0 { return "expirée · vérifie le Raspberry Pi ou réinstalle prisme avec Apparition" }
         return "\(days) jour\(days > 1 ? "s" : "") restant\(days > 1 ? "s" : "") · jusqu'au " + Fmt.date(exp)
     }
 }
