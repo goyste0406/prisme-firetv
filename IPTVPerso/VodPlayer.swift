@@ -22,6 +22,8 @@ struct VodRequest: Identifiable {
     var cast: [String] = []
     /// autres versions du même film (libellé, adresse) : « Version » du panneau, reprise au même moment
     var versions: [(label: String, url: URL)] = []
+    /// identifiant de la source de chaque version (même ordre) : ce que VLC y trouve est retenu pour la fenêtre des sources
+    var sources: [String] = []
     /// TV en direct (simulateur : même lecteur, variante « tv ») : la liste de chaînes en cours et la chaîne de départ
     var live: [Channel] = []
     var liveIndex = 0
@@ -157,6 +159,8 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     private var restartAt: Double?
     private var versionIndex = 0
     private var shownTracks = false
+    /// audio ou sous-titres choisis à la main : plus aucun choix automatique pour cette vidéo
+    private var userTracks = false
     /// numéro de la lecture en cours : un événement de VLC arrivé en retard (chaîne, source ou version précédente)
     /// ne peut plus rallumer la roulette ni afficher une erreur sur la nouvelle lecture
     private var gen = 0
@@ -283,8 +287,8 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         ui.nightActive = nightWanted
         ui.touch = { [weak self] in self?.noteInput() }
         ui.togglePause = { [weak self] in self?.togglePause() }
-        ui.setAudio = { [weak self] i in self?.player.currentAudioTrackIndex = i; self?.ui.audioCur = i; self?.toast("Audio : " + (self?.ui.audio.first { $0.id == i }?.name ?? "")); self?.rememberLang(audio: true) }
-        ui.setSub = { [weak self] i in self?.player.currentVideoSubTitleIndex = i; self?.ui.subCur = i; self?.saidRestore = nil; self?.saidWant = nil; self?.rememberLang(audio: false) }
+        ui.setAudio = { [weak self] i in self?.userTracks = true; self?.player.currentAudioTrackIndex = i; self?.ui.audioCur = i; self?.toast("Audio : " + (self?.ui.audio.first { $0.id == i }?.name ?? "")); self?.rememberLang(audio: true) }
+        ui.setSub = { [weak self] i in self?.userTracks = true; self?.player.currentVideoSubTitleIndex = i; self?.ui.subCur = i; self?.saidRestore = nil; self?.saidWant = nil; self?.rememberLang(audio: false) }
         ui.setVersion = { [weak self] i in self?.switchVersion(i) }
         ui.setAspect = { [weak self] a in self?.applyAspect(a); UserDefaults.standard.set(a, forKey: ProfileStore.shared.key("prisme.player.aspect")) }
         ui.setNight = { [weak self] n in self?.changeNight(n) }
@@ -312,7 +316,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         if player.state != .stopped { player.stop() }     // une seule connexion
         startTimers()
         gen += 1
-        seeked = false; retried = false; shownTracks = false; lastTick = -1
+        seeked = false; retried = false; shownTracks = false; userTracks = false; lastTick = -1
         restartAt = at
         ui.message = nil; ui.loading = true
         var url = req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].url : req.url
@@ -503,7 +507,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
                 self.restartAt = nil
                 self.lastInputPos = to ?? 0
             }
-            if !self.shownTracks, self.duration > 0 { self.shownTracks = true; self.readTracks(); self.defaultSubs(); self.afterTracks() }
+            if !self.shownTracks, self.duration > 0 { self.shownTracks = true; self.readTracks(); self.defaultTracks(); self.afterTracks() }
             if self.ui.osd || self.ui.interactive { self.refresh() } else { self.ui.pos = self.position }
             if var r = self.saidRestore, !r.armed, self.position < r.until - min(3, r.until * 0.5) { r.armed = true; self.saidRestore = r }
             if let r = self.saidRestore, r.armed, self.position >= r.until {
@@ -524,10 +528,15 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         ui.subs = zip(si, sn).map { PlayerOption(id: $0.0.int32Value, name: $0.1) }
         ui.subCur = player.currentVideoSubTitleIndex
         applyAspect(ui.aspect)
+        let source = req.sources.indices.contains(versionIndex) ? req.sources[versionIndex] : ""
+        if !isLive, !source.isEmpty, let f = SourceFacts.playing(player) {
+            // l'en-tête déjà lu est plus précis (noms des pistes, HDR) ; ce que VLC annonce complète le reste
+            if SourceStore.facts(source)?.tracks != true { SourceStore.put(source, f) }
+        }
         // lot 5 : demande à l'Apple TV la cadence / le HDR de la vidéo (une fois par vidéo)
         if !displaySet, player.videoSize.width > 0 {
             displaySet = true
-            let c = DisplayMatch.criteria(player: player, title: req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].label + " " + req.title : req.title)
+            let c = DisplayMatch.criteria(player: player, title: (req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].label + " " : "") + req.title + " " + (SourceStore.facts(source)?.hdr ?? ""))
             DisplayMatch.apply(c, in: view)
             if c != nil { ui.log("mode d'affichage demandé") }
         }
@@ -553,20 +562,26 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         ui.info = info
     }
 
-    /// Sous-titres au démarrage (1.7.1) : réglage du profil (« Toujours en français » / « Jamais »), sinon réglages
-    /// généraux (« Sous-titres français par défaut », « … si seule la VO existe »). Rien ne change si aucun n'est activé.
-    private func defaultSubs() {
-        let prof = ProfileStore.shared.me.subs
-        let fr = ui.subs.filter { $0.id >= 0 }.first { n in
-            let x = n.name.lowercased()
-            return !x.contains("forc") && (x.contains("fran") || x.contains("french") || x.range(of: #"\b(fr|fre|fra)\b"#, options: .regularExpression) != nil)
+    /// Pistes au démarrage : l'audio d'après la version préférée du profil (VFF, VFQ, VOSTFR…), puis les sous-titres
+    /// d'après le profil (« Toujours en français » / « Jamais ») et les réglages généraux. Une piste cochée par défaut dans
+    /// le fichier (souvent des sous-titres anglais) ne s'affiche plus sans qu'on l'ait demandée.
+    private func defaultTracks(retry: Bool = true) {
+        if ui.audio.isEmpty, retry {
+            // pistes pas encore annoncées par VLC
+            let k = req.key, g = gen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                guard let self, self.req.key == k, self.gen == g, !self.userTracks else { return }
+                self.readTracks(); self.defaultTracks(retry: false)
+            }
+            return
         }
-        func frAudio() -> Bool { ui.audio.contains { a in let x = a.name.lowercased(); return x.contains("fran") || x.contains("french") || x.range(of: #"\b(fr|fre|fra|vf|vff)\b"#, options: .regularExpression) != nil } }
-        var want: Int32?
-        if prof == 2 { want = -1 }
-        else if prof == 1 || AppPrefs.subsFR { want = fr?.id }
-        else if AppPrefs.subsIfVO, !ui.audio.isEmpty, !frAudio() { want = fr?.id }
-        guard let w = want, w != ui.subCur else { return }
+        let pref = ProfileStore.langPref
+        let audio = ui.audio.map { (id: $0.id, name: $0.name) }
+        var cur = ui.audioCur
+        if let a = TrackPick.audio(audio, pref: pref, current: cur), a != cur { player.currentAudioTrackIndex = a; ui.audioCur = a; cur = a }
+        let w = TrackPick.subs(ui.subs.map { (id: $0.id, name: $0.name) }, audio: audio, current: cur, profile: ProfileStore.shared.me.subs,
+                               always: AppPrefs.subsFR, ifForeign: AppPrefs.subsIfVO, pref: pref)
+        guard w != ui.subCur else { return }
         player.currentVideoSubTitleIndex = w; ui.subCur = w
     }
 
@@ -791,11 +806,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         let here = position
         // pistes relues maintenant : certaines n'apparaissent qu'après quelques secondes de lecture
         readTracks()
-        let names = ui.subs.filter { $0.id >= 0 }
-        let fr = names.first { n in
-            let x = n.name.lowercased()
-            return !x.contains("forc") && (x.contains("fran") || x.contains("french") || x.range(of: #"\b(fr|fre|fra|vf|vff|vfq)\b"#, options: .regularExpression) != nil)
-        } ?? names.first { n in let x = n.name.lowercased(); return x.contains("fran") || x.contains("french") }
+        let fr = TrackPick.frenchSubs(ui.subs.map { (id: $0.id, name: $0.name) }).flatMap { i in ui.subs.first { $0.id == i } }
         // un nouvel appui pendant un passage déjà revu garde les sous-titres d'origine
         let original = saidRestore?.sub ?? ui.subCur
         player.time = VLCTime(int: Int32(max(0, here - 10) * 1000))

@@ -91,30 +91,6 @@ struct SeriesMemory: Codable {
     }
 }
 
-/// Langue d'une piste audio ou de sous-titres d'après son nom (« Français 5.1 », « English », « [fre] »…).
-enum TrackLang {
-    static func code(_ name: String) -> String? {
-        let x = name.lowercased()
-        func has(_ re: String) -> Bool { x.range(of: re, options: .regularExpression) != nil }
-        if x.contains("fran") || x.contains("french") || has(#"\b(fr|fre|fra|vf|vff|vfq)\b"#) { return "fr" }
-        if x.contains("english") || x.contains("anglais") || has(#"\b(en|eng)\b"#) { return "en" }
-        if x.contains("espa") || x.contains("spanish") || has(#"\b(es|spa)\b"#) { return "es" }
-        if x.contains("deutsch") || x.contains("german") || x.contains("allemand") || has(#"\b(de|ger|deu)\b"#) { return "de" }
-        if x.contains("ital") || has(#"\b(it|ita)\b"#) { return "it" }
-        if x.contains("japan") || x.contains("japon") || has(#"\b(ja|jpn)\b"#) { return "ja" }
-        if x.contains("korea") || x.contains("coréen") || has(#"\b(ko|kor)\b"#) { return "ko" }
-        return nil
-    }
-    static func name(_ c: String) -> String {
-        ["fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "ja": "japonais", "ko": "coréen"][c] ?? c
-    }
-    /// « anglaise », « française » (« Pas de piste anglaise dans cet épisode »)
-    static func adjF(_ c: String) -> String {
-        ["fr": "française", "en": "anglaise", "es": "espagnole", "de": "allemande", "it": "italienne", "ja": "japonaise", "ko": "coréenne"][c] ?? c
-    }
-    static func isForced(_ name: String) -> Bool { name.lowercased().contains("forc") }
-}
-
 /// Notes de fin de film (👍 / 👎), par profil. Elles comptent dans les goûts comme un « j'aime » du test
 /// (TasteStore les lit), mais restent à part : refaire le test ne les efface pas.
 extension Notification.Name { static let prismeRated = Notification.Name("prisme.rated") }

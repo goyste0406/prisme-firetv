@@ -289,7 +289,7 @@ final class LivePrefs: ObservableObject {
     // La table « flux → identité » (commune à tous les profils) permet de retrouver un favori même si son fournisseur
     // a été supprimé.
     private static let keysKey = "prisme.live.idkeys"
-    private var idKeys: [String: String] = UserDefaults.standard.dictionary(forKey: LivePrefs.keysKey) as? [String: String] ?? [:]
+    private var idKeys: [String: String] = (UserDefaults.standard.dictionary(forKey: LivePrefs.keysKey) as? [String: String] ?? [:]).mapValues(ChannelNames.upgrade)
 
     func remember(_ keys: [String: String]) {
         var changed = false

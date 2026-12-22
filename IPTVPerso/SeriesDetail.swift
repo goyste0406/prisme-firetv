@@ -108,7 +108,13 @@ struct SeriesDetailView: View {
         // 253 : même fenêtre des sources que les films (badges de langue et de qualité, fournisseur)
         .overlay {
             if pickVersion {
-                VersionsModal(title: title, versions: versions, current: cur, label: { versionRow($0) },
+                VersionsModal(title: title, versions: versions, current: cur, provider: { store.provider($0.pid)?.name ?? "Fournisseur" },
+                              url: { v in
+                                  // un épisode de cette version suffit pour connaître sa qualité et ses langues
+                                  let i = await InfoLoader.load(v)
+                                  guard let e = i.seasons.first?.episodes.first else { return nil }
+                                  return store.provider(v.pid)?.episodeURL(e)
+                              },
                               pick: { v in
                                   chosen = v; pickVersion = false; Task { info = await InfoLoader.load(v) }
                                   // 1.8 : la version choisie est retenue pour cette série (elle passe avant la préférence générale du profil)
@@ -199,7 +205,7 @@ struct SeriesDetailView: View {
                 RateButtons(item: item)
                 Button { if versions.count > 1 { pickVersion = true } else { launchMsg = "Une seule source chez tes fournisseurs" } } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(versionShort(cur)).font(P.font(32, .heavy))
+                        Text(versionShort(cur).isEmpty ? "Version" : versionShort(cur)).font(P.font(32, .heavy))
                         Text("\(max(1, versions.count)) SOURCE\(versions.count > 1 ? "S ▾" : "")").font(P.font(19, .bold)).tracking(1).opacity(0.6)
                     }
                 }.buttonStyle(FicheButtonStyle())
@@ -697,28 +703,15 @@ struct SeriesDetailView: View {
 
     private func playFill(_ f: EpisodeFill, from: Double) {
         guard let p = store.provider(f.version.pid) else { return }
-        playing = EpisodeLogic.request(item, title: title, info: f.info, provider: p, episode: f.episode, from: from, fiche: fiche, version: versionShort(f.version))
+        playing = EpisodeLogic.request(item, title: title, info: f.info, provider: p, episode: f.episode, from: from, fiche: fiche, version: versionShort(f.version), source: f.version.id)
     }
 
     private func playEpisode(_ e: EpisodeInfo, from: Double) {
         guard let p = store.provider(cur.pid) else { return }
-        playing = EpisodeLogic.request(item, title: title, info: info, provider: p, episode: e, from: from, fiche: fiche, version: versionShort(cur))
+        playing = EpisodeLogic.request(item, title: title, info: info, provider: p, episode: e, from: from, fiche: fiche, version: versionShort(cur), source: cur.id)
     }
 
     private func versionShort(_ v: MediaItem) -> String { SourceLang.short(v) }
-
-    /// Ligne de la fenêtre des sources : uniquement ce que dit le nom chez le fournisseur.
-    private func versionRow(_ v: MediaItem) -> VersionsModal.Row {
-        let t = v.clean.tags
-        let q = t.first { ["4K", "1080p", "720p", "SD"].contains($0) } ?? ""
-        let raw = v.name.uppercased()
-        let words = Set(raw.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "."))
-            .inverted))
-        let names = ["HDR": "HDR", "DV": "Dolby Vision", "HEVC": "HEVC", "ATMOS": "Dolby Atmos", "5.1": "Son 5.1"]
-        let extra = ["HDR", "DV", "HEVC", "ATMOS", "5.1"].filter { words.contains($0) }.compactMap { names[$0] }
-        return .init(quality: q, provider: store.provider(v.pid)?.name ?? "Fournisseur", raw: v.name,
-                     audio: extra.isEmpty ? [] : [extra.joined(separator: " · ")], isDefault: v.id == (versions.first?.id ?? ""))
-    }
 
     private func versionLabel(_ v: MediaItem) -> String {
         SourceLang.label(v, provider: Set(versions.map(\.pid)).count > 1 ? store.provider(v.pid)?.name : nil)

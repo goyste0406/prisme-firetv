@@ -65,6 +65,7 @@ struct FilmDetailView: View {
     private var face: TitleFace { TitleFace.of(genres: genres) }
     /// Bande-annonce en fond de fiche (2,5 s après l'ouverture, comme le simulateur).
     @StateObject private var bg = TrailerHolder()
+    @StateObject private var probe = SourceProbe()
     @FocusState private var trailerFocused: Bool
     /// Sélection sur le bouton bande-annonce : le texte s'efface pour laisser voir la vidéo (simulateur « peek »).
     private var peek: Bool { trailerFocused && bg.playing }
@@ -104,7 +105,8 @@ struct FilmDetailView: View {
                 .transition(.opacity)
             }
             if pickVersion {
-                VersionsModal(title: title, versions: versions, current: cur, label: { versionInfo($0) },
+                VersionsModal(title: title, versions: versions, current: cur, provider: { store.provider($0.pid)?.name ?? "Fournisseur" },
+                              url: { v in store.provider(v.pid)?.movieURL(v) },
                               pick: { v in chosen = v; pickVersion = false; play(from: resumeAt ?? 0, item: v) },
                               close: { pickVersion = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { versionFocused = true } })
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
@@ -133,7 +135,7 @@ struct FilmDetailView: View {
         // changement de profil, mode « Vous deux » ou nouvelles réponses au test : les « goûts » se recalculent
         .task(id: "\(profiles.version)|\(tasteStore.version)") { if loaded { await loadFits() } }
         .onAppear { DiagLog.screen("fiche film « \(item.clean.title) »"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if !pickVersion { playFocused = true } } }
-        .onDisappear { bg.stop() }
+        .onDisappear { bg.stop(); probe.stop() }
         .onChange(of: peek) { _, p in bg.loud(p) }
         .onChange(of: playing?.id) { _, p in if p != nil { bg.stop() } }
         .onChange(of: showTrailer) { _, t in if t != nil { bg.stop() } }
@@ -243,7 +245,7 @@ struct FilmDetailView: View {
             RateButtons(item: item).opacity(peek ? 0.22 : 1)
             Button { if versions.count > 1 { pickVersion = true } else { launchMsg = "Une seule source chez tes fournisseurs" } } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(versionShort(cur)).font(P.font(32, .bold))
+                    Text(versionShort(cur).isEmpty ? "Version" : versionShort(cur)).font(P.font(32, .bold))
                     Text("\(max(1, versions.count)) SOURCE\(versions.count > 1 ? "S" : "") ▾").font(P.font(19, .bold)).tracking(1.2).opacity(0.6)
                 }
             }.buttonStyle(FicheButtonStyle()).opacity(peek ? 0.22 : 1)
@@ -462,6 +464,8 @@ struct FilmDetailView: View {
         let (i1, v1) = await (i, v)
         info = i1; versions = v1
         if chosen == nil { chosen = v1.first }
+        // vraie qualité et vraies langues de la source par défaut, lues au début du fichier
+        if let first = v1.first, !autoPlay { probe.run([first], delay: 1.2) { v in await ProviderStore.shared.provider(v.pid)?.movieURL(v) } }
         if autoPlay, !autoDone { autoDone = true; play(from: resumeAt ?? 0) }
         // fiche TMDB pas encore téléchargée en arrière-plan : on la cherche tout de suite pour ce film
         if fiche == nil, TmdbKey.value != nil { fiche = await FicheWorker.fetchNow(item, tmdbHint: i1.tmdb) }
@@ -511,7 +515,7 @@ struct FilmDetailView: View {
     private func play(from: Double, item v: MediaItem? = nil, stopAt: Double? = nil) {
         let src = v ?? cur
         guard let p = store.provider(src.pid), let url = p.movieURL(src) else { return }
-        bg.stop()
+        bg.stop(); probe.stop()
         var r = VodRequest(url: url, key: item.id, item: item.id, title: title, subtitle: "", icon: item.posterURL, startAt: from)
         // bandeau du lecteur (simulateur) et « Version » du panneau : la version lancée d'abord, puis les autres
         r.kicker = "FILM" + ((fiche?.year ?? item.year) > 0 ? " · \(fiche?.year ?? item.year)" : "")
@@ -519,28 +523,13 @@ struct FilmDetailView: View {
         r.cast = fiche?.cast.prefix(6).map(\.n) ?? []
         let others = versions.filter { $0.id != src.id }
         r.versions = ([src] + others).compactMap { v in store.provider(v.pid)?.movieURL(v).map { (label: versionLabel(v), url: $0) } }
+        r.sources = ([src] + others).filter { store.provider($0.pid)?.movieURL($0) != nil }.map(\.id)
         // partie 1 d'un film coupé en deux soirées : arrêt prévu (encore à venir)
         if let s = stopAt ?? SplitStore.get(item.id), from < s - 60 { r.stopAt = s }
         // 1.8 : fin du film (scène après le générique, « À suivre », « Tu as aimé ? »)
         var it = item; it.fiche = fiche
         r.film = FilmCtx(item: it, pick: { await FilmNext.pick(for: it) })
         playing = r
-    }
-
-    /// Ligne de détail d'une version (fenêtre « Choisis la version ») : uniquement ce que dit le nom chez le fournisseur.
-    private func versionInfo(_ v: MediaItem) -> VersionsModal.Row {
-        let t = v.clean.tags
-        let q = t.first { ["4K", "1080p", "720p", "SD"].contains($0) } ?? (t.contains("HD") ? "HD" : "")
-        // 253 : la langue est désormais un badge (SourceLang, lu dans le nom puis la catégorie)
-        var lang: [String] = []
-        let raw = v.name.uppercased()
-        // détails techniques présents dans le nom (HDR, Dolby Vision…) : affichés pour distinguer deux sources de même qualité
-        let names = ["HDR": "HDR", "DV": "Dolby Vision", "HEVC": "HEVC", "ATMOS": "Dolby Atmos", "5.1": "Son 5.1"]
-        let words = Set(raw.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".")).inverted))
-        let extra = ["HDR", "DV", "HEVC", "ATMOS", "5.1"].filter { t.contains($0) || words.contains($0) }.compactMap { names[$0] }
-        if !extra.isEmpty { lang.append(extra.joined(separator: " · ")) }
-        return .init(quality: q, provider: store.provider(v.pid)?.name ?? "Fournisseur", raw: v.name,
-                     audio: lang, isDefault: v.id == (versions.first?.id ?? ""))
     }
 }
 

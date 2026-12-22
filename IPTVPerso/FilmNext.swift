@@ -56,9 +56,8 @@ enum FilmNext {
         var r = VodRequest(url: url, key: x.id, item: x.id, title: title, subtitle: "", icon: x.posterURL, startAt: from)
         let y = (f?.year ?? 0) > 0 ? f!.year : x.clean.year
         r.kicker = "FILM" + (y > 0 ? " · \(y)" : "")
-        let t = x.clean.tags
-        let short = (t.first { ["VF", "MULTI", "VOSTFR"].contains($0) } ?? "VF") + " · " + (t.first { ["4K", "1080p"].contains($0) } ?? "HD")
-        r.meta = short + " · chez " + p.name
+        r.meta = [SourceLang.short(x), "chez " + p.name].filter { !$0.isEmpty }.joined(separator: " · ")
+        r.sources = [x.id]
         r.cast = f?.cast.prefix(6).map(\.n) ?? []
         r.film = FilmCtx(item: x, pick: { await FilmNext.pick(for: x) })
         return r

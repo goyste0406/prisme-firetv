@@ -289,8 +289,8 @@ struct SearchView: View {
     }
 
     private func srcLine(_ it: MediaItem) -> String {
-        let tags = it.clean.tags.filter { ["VF", "VFF", "VFQ", "VOSTFR", "MULTI", "4K"].contains($0) }
-        var l = [tags.isEmpty ? "VF" : tags.joined(separator: " · "), store.provider(it.pid)?.name ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let known = SourceLang.short(it)
+        var l = [known, store.provider(it.pid)?.name ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         if it.kind == .film, let f = watch.fraction(it.id), f > 0.02, f < 0.92 { l += " · reprendre à \(Int((f * 100).rounded())) %" }
         return l
     }
@@ -510,11 +510,8 @@ private struct SearchItemPreview: View {
         var by: [String: [String]] = [:], order: [String] = []
         for v in vs {
             if by[v.pid] == nil { order.append(v.pid) }
-            let t = v.clean.tags
-            let lang = t.first { ["VFF", "VFQ", "VOSTFR", "MULTI", "VF"].contains($0) } ?? "VF"
-            let ql = t.first { ["4K", "1080p", "720p"].contains($0) } ?? "HD"
-            let s = lang + " " + ql
-            if !(by[v.pid]?.contains(s) ?? false) { by[v.pid, default: []].append(s) }
+            let s = SourceLang.short(v).replacingOccurrences(of: " · ", with: " ")
+            if !s.isEmpty, !(by[v.pid]?.contains(s) ?? false) { by[v.pid, default: []].append(s) }
         }
         where_ = order.map { pid in (store.provider(pid)?.name ?? pid, store.provider(pid)?.tint ?? .gray, (by[pid] ?? []).prefix(3).joined(separator: ", ")) }
         let all = await LiveStore.airingNow(providers: pids)
@@ -541,7 +538,7 @@ private struct SearchChannelPreview: View {
                     ForEach(Array(Set(copies.map(\.pid))).sorted(), id: \.self) { pid in
                         HStack(spacing: 12) {
                             Circle().fill(store.provider(pid)?.tint ?? .gray).frame(width: 12, height: 12)
-                            Text((store.provider(pid)?.name ?? pid) + " · " + (ChannelTools.qualityLabel(copies.first { $0.pid == pid }?.name ?? "") ?? "HD")).font(P.font(19.5)).lineLimit(1)
+                            Text([store.provider(pid)?.name ?? pid, ChannelTools.qualityLabel(copies.first { $0.pid == pid }?.name ?? "") ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(P.font(19.5)).lineLimit(1)
                         }
                     }
                 }

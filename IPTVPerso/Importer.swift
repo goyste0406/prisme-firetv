@@ -89,7 +89,7 @@ struct CatalogImporter {
         progress(0.12, "Chaînes de TV…")
         res.counts["live"] = try await importList("live", action: "get_live_streams", what: "chaînes", p0: 0.12, p1: 0.30, progress: progress, drop: { rejected("live") }, &res) { s in
             let cid = str(s["category_id"]), name = str(s["name"])
-            if blocked.contains("live:" + cid) || str(s["is_adult"]) == "1" || AdultFilter.group(name) { return nil }
+            if blocked.contains("live:" + cid) || str(s["is_adult"]) == "1" || AdultFilter.group(name) || ChannelNames.isHeader(name) { return nil }
             if mode == .fr && LangRules.foreign(name) { foreign += 1; return nil }
             sample("live:" + cid, name)
             let epg = str(s["epg_channel_id"])

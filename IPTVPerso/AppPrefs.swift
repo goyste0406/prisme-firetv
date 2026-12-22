@@ -12,7 +12,7 @@ enum AppPrefs {
     /// sous-titres français activés d'office (profil réglé sur « Comme le réglage général »)
     static var subsFR: Bool { bool("subsFR", false) }
     /// sous-titres français activés d'office quand le film n'a pas de piste audio française
-    static var subsIfVO: Bool { bool("subsVO", false) }
+    static var subsIfVO: Bool { bool("subsVO", true) }
     /// taille : 0 petite, 1 moyenne, 2 grande, 3 très grande
     static var subSize: Int { int("subSize", 1) }
     /// fond : 0 ombre, 1 bandeau sombre, 2 aucun

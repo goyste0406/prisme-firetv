@@ -93,13 +93,14 @@ enum EpisodeLogic {
     }
 
     static func request(_ item: MediaItem, title: String, info: MediaInfo, provider: Provider, episode e: EpisodeInfo, from: Double,
-                        fiche: Fiche? = nil, version: String = "") -> VodRequest? {
+                        fiche: Fiche? = nil, version: String = "", source: String = "") -> VodRequest? {
         guard let url = provider.episodeURL(e) else { return nil }
         let all = info.seasons.flatMap(\.episodes)
         let et = cleanTitle(e.title)
         // bandeau du lecteur (simulateur) : « LUPIN · SAISON 1 · ÉPISODE 2 », le titre de l'épisode, « VF · 4K · chez Atlas »
         var r = VodRequest(url: url, key: key(item, e), item: item.id, title: et.isEmpty ? title : et,
                            subtitle: "Saison \(e.season) · Épisode \(e.number)" + (e.title.isEmpty ? "" : " · " + e.title), icon: item.posterURL, startAt: from)
+        r.sources = [source]
         r.kicker = title.uppercased() + " · SAISON \(e.season) · ÉPISODE \(e.number)"
         r.meta = (version.isEmpty ? "" : version + " · ") + "chez " + provider.name
         let f = fiche ?? item.fiche
@@ -114,11 +115,11 @@ enum EpisodeLogic {
             if n.season == e.season, n.number > e.number + 1 { ctx.missingNext = e.number + 1 }
             ctx.next = PanelEpisode(season: n.season, number: n.number, title: cleanTitle(n.title), minutes: minutes(n, info: info, fiche: f), image: n.image)
             ctx.nextPlot = n.plot
-            r.next = { request(item, title: title, info: info, provider: provider, episode: n, from: 0, fiche: f, version: version) }
+            r.next = { request(item, title: title, info: info, provider: provider, episode: n, from: 0, fiche: f, version: version, source: source) }
         }
         ctx.jump = { s, n in
             guard let x = all.first(where: { $0.season == s && $0.number == n }) else { return nil }
-            return request(item, title: title, info: info, provider: provider, episode: x, from: 0, fiche: f, version: version)
+            return request(item, title: title, info: info, provider: provider, episode: x, from: 0, fiche: f, version: version, source: source)
         }
         r.episode = ctx
         return r
@@ -238,59 +239,22 @@ struct FicheButtonStyle: ButtonStyle {
 /// 253 : langue d'une source, lue uniquement dans ce qu'écrit le fournisseur (nom de la source, puis nom de sa catégorie).
 /// Rien de trouvé → nil : on n'affiche alors aucune langue (jamais « VF » par défaut).
 enum SourceLang {
-    private static func words(_ s: String) -> Set<String> {
-        let f = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).uppercased()
-        return Set(f.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
-    }
-    private static func read(_ s: String) -> String? {
-        let w = words(s)
-        if w.isEmpty { return nil }
-        if w.contains("MULTI") || w.contains("MULTILANG") || w.contains("MULTIAUDIO") { return "MULTI" }
-        if !w.isDisjoint(with: ["VOSTFR", "VOST", "STFR", "SUBFRENCH", "VOSTF"]) { return "VOSTFR" }
-        if w.contains("VFF") || w.contains("TRUEFRENCH") { return "VFF" }
-        if w.contains("VFQ") || w.contains("QUEBEC") || w.contains("QUEBECOIS") { return "VFQ" }
-        if w.contains("VQ") { return "VQ" }
-        if w.contains("VF") || w.contains("VFI") || w.contains("FRENCH") { return "VF" }
-        if w.contains("VO") { return "VO" }
-        return nil
-    }
-    /// Code de langue (VFF, VFQ, VF, VQ, VOSTFR, VO, MULTI) ou nil si le fournisseur ne dit rien.
-    static func detect(raw: String, category: String? = nil) -> String? {
-        read(raw) ?? category.flatMap { read($0) }
-    }
-    /// Explication en clair, affichée sous le badge.
-    static func name(_ code: String) -> String {
-        switch code {
-        case "VFF": return "Français (France)"
-        case "VFQ": return "Français (Québec)"
-        case "VQ": return "Version québécoise"
-        case "VF": return "Français"
-        case "VOSTFR": return "VO sous-titrée français"
-        case "VO": return "Version originale"
-        case "MULTI": return "Plusieurs langues"
-        default: return code
-        }
-    }
     static func color(_ code: String) -> Color {
         switch code {
-        case "VFF", "VF": return Color(red: 0.49, green: 0.83, blue: 0.99)      // bleu ciel (prisme)
+        case "VFF", "VF", "VFI", "FR": return Color(red: 0.49, green: 0.83, blue: 0.99)      // bleu ciel (prisme)
         case "VFQ", "VQ": return Color(red: 0.65, green: 0.55, blue: 0.98)      // violet
         case "VOSTFR": return Color(red: 0.98, green: 0.75, blue: 0.36)         // ambre
+        case "MULTI": return Color(red: 0.43, green: 0.91, blue: 0.72)          // vert d'eau
         case "VO": return Color(red: 0.96, green: 0.55, blue: 0.62)             // rose
-        default: return Color(red: 0.43, green: 0.91, blue: 0.72)               // MULTI : vert d'eau
+        default: return Color(red: 0.96, green: 0.55, blue: 0.62)               // autre langue seule : rose
         }
     }
-    /// Résumé court d'une version (« VFF · 4K », ou « 4K » seul si la langue n'est pas écrite).
-    static func short(_ v: MediaItem) -> String {
-        let t = v.clean.tags
-        let q = t.first { ["4K", "1080p"].contains($0) } ?? "HD"
-        return ([detect(raw: v.name)].compactMap { $0 } + [q]).joined(separator: " · ")
-    }
-    /// Libellé d'une version pour les listes (lecteur) : langue écrite, qualité, fournisseur si plusieurs.
+    /// Résumé court d'une version (« VFF · 4K ») ; vide si rien n'est connu : prisme n'invente ni « HD » ni « VF ».
+    static func short(_ v: MediaItem) -> String { SourceStore.read(v).short }
+    /// Libellé d'une version pour les listes (lecteur) : langue, qualité, fournisseur si plusieurs.
     static func label(_ v: MediaItem, provider: String?) -> String {
-        let q = v.clean.tags.filter { ["4K", "1080p"].contains($0) }
-        let parts = [detect(raw: v.name)].compactMap { $0 } + q
-        return ([parts.isEmpty ? "Version standard" : parts.joined(separator: " · ")] + [provider].compactMap { $0 }).joined(separator: " · ")
+        let t = short(v)
+        return ([t.isEmpty ? "Version standard" : t] + [provider].compactMap { $0 }).joined(separator: " · ")
     }
     /// Noms des catégories des sources (pid:cid → nom), pour les sources dont le nom ne dit rien.
     static func categories(_ items: [MediaItem]) async -> [String: String] {
@@ -299,7 +263,7 @@ enum SourceLang {
         let type = k == .film ? "vod" : "series"
         let pids = Array(Set(items.map(\.pid)))
         let ph = pids.map { _ in "?" }.joined(separator: ",")
-        return await Database.shared.read { db in
+        let out = await Database.shared.read { db -> [String: String] in
             var out: [String: String] = [:]
             db.query("SELECT pid,cid,name FROM category WHERE type='\(type)' AND pid IN (\(ph))", pids.map { $0 as Any? }) { r in
                 let key = r.str(0) + ":" + r.str(1)
@@ -307,6 +271,8 @@ enum SourceLang {
             }
             return out
         }
+        SourceStore.remember(k, out)
+        return out
     }
 }
 
@@ -321,15 +287,17 @@ struct LangBadge: View {
 }
 
 struct VersionsModal: View {
-    struct Row { let quality: String; let provider: String; let raw: String; let audio: [String]; let isDefault: Bool; var lang: String? = nil }
     let title: String
     let versions: [MediaItem]
     let current: MediaItem
-    let label: (MediaItem) -> Row
+    let provider: (MediaItem) -> String
+    /// adresse à vérifier (film, ou un épisode de la série)
+    let url: (MediaItem) async -> URL?
     let pick: (MediaItem) -> Void
     let close: () -> Void
     @FocusState private var focus: String?
-    @State private var cats: [String: String] = [:]
+    @StateObject private var probe = SourceProbe()
+    @State private var catsRead = false
 
     var body: some View {
         ZStack {
@@ -341,7 +309,7 @@ struct VersionsModal: View {
                 ScrollView {
                     VStack(spacing: 11) {
                         ForEach(versions) { v in
-                            Button { pick(v) } label: { row(label(v), cat: cats[v.pid + ":" + v.cid]) }
+                            Button { probe.stop(); pick(v) } label: { row(v) }
                                 .buttonStyle(SourceRowStyle())
                                 .focused($focus, equals: v.id)
                         }
@@ -350,7 +318,7 @@ struct VersionsModal: View {
                 // liste coupée aux bords de la fenêtre (marge prévue pour l'agrandissement de la ligne sélectionnée) :
                 // au-delà, elle défile à l'intérieur
                 .frame(maxHeight: 600).padding(.horizontal, -22)
-                Text("OK pour lire cette source · Menu pour fermer").font(P.font(26)).foregroundStyle(.white.opacity(0.6)).padding(.top, 14)
+                Text((probe.left > 0 ? "Vérification des fichiers : encore \(probe.left) · " : "") + "OK pour choisir cette source · Menu pour fermer").font(P.font(26)).foregroundStyle(.white.opacity(0.6)).padding(.top, 14)
             }
             .padding(.horizontal, 52).padding(.vertical, 56)
             .frame(width: 1300, alignment: .leading)
@@ -360,31 +328,39 @@ struct VersionsModal: View {
             .focusSection()
         }
         .defaultFocus($focus, current.id)
-        .task { cats = await SourceLang.categories(versions) }
+        .task {
+            _ = await SourceLang.categories(versions); catsRead = true
+            probe.run([current] + versions.filter { $0.id != current.id }, url: url)
+        }
+        .onDisappear { probe.stop() }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focus = versions.contains(where: { $0.id == current.id }) ? current.id : versions.first?.id } }
         .onExitCommand { close() }
     }
 
-    private func row(_ r: Row, cat: String?) -> some View {
-        // 253 : la langue d'abord (nom de la source, sinon sa catégorie), puis la qualité ; rien d'inventé
-        let lang = r.lang ?? SourceLang.detect(raw: r.raw, category: cat)
-        let fromCat = r.lang == nil && SourceLang.detect(raw: r.raw) == nil && lang != nil
-        let audio = (lang.map { [SourceLang.name($0) + (fromCat ? " (catégorie)" : "")] } ?? []) + r.audio
+    /// Langue et qualité lues dans le fichier quand c'est possible, sinon dans le nom ; ce qui n'est pas connu est dit.
+    private func row(_ v: MediaItem) -> some View {
+        let r = SourceStore.read(v)
+        let lines = [r.audioText.isEmpty ? "Langue non indiquée" : r.audioText.prefix(1).uppercased() + r.audioText.dropFirst(), r.subsText].filter { !$0.isEmpty }
         return HStack(spacing: 30) {
             HStack(spacing: 12) {
-                if let l = lang { LangBadge(code: l) }
-                QualityBadge(q: r.quality)
+                if let l = r.lang { LangBadge(code: l) }
+                QualityBadge(q: r.quality ?? "?")
             }.frame(width: 300, alignment: .leading)
-            VStack(alignment: .leading, spacing: 6) {
-                (Text(r.provider).font(P.font(36, .semibold)) + Text(r.isDefault ? " · par défaut" : "").font(P.font(26, .medium)).foregroundColor(.secondary))
-                Text(r.raw).font(P.font(26)).opacity(0.6).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 5) {
+                (Text(provider(v)).font(P.font(34, .semibold)) + Text(v.id == versions.first?.id ? " · par défaut" : "").font(P.font(25, .medium)).foregroundColor(.secondary))
+                Text(lines.joined(separator: " · ")).font(P.font(25, .medium)).opacity(0.85).lineLimit(2)
+                Text(v.name).font(P.font(22)).opacity(0.5).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 10)
             VStack(alignment: .trailing, spacing: 4) {
-                ForEach(audio, id: \.self) { Text($0) }
-            }.font(P.font(24)).opacity(0.6).frame(maxWidth: 420, alignment: .trailing)
+                if !r.extra.isEmpty { Text(r.extra.joined(separator: " · ")) }
+                Text(r.checked ? "✓ vérifié" : "d'après le nom").opacity(r.checked ? 1 : 0.7)
+                if !r.note.isEmpty { Text(r.note).fontWeight(.semibold) }
+            }.font(P.font(23)).opacity(0.75).frame(maxWidth: 300, alignment: .trailing).multilineTextAlignment(.trailing)
         }
-        .padding(.horizontal, 34).padding(.vertical, 26)
+        .padding(.horizontal, 34).padding(.vertical, 22)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(([provider(v), r.short] + lines + r.extra + [r.checked ? "vérifié" : "d'après le nom", r.note]).filter { !$0.isEmpty }.joined(separator: " · "))
     }
 }
 
@@ -400,8 +376,9 @@ struct QualityBadge: View {
     private var bg: AnyShapeStyle {
         switch q {
         case "4K": return AnyShapeStyle(LinearGradient(colors: [Color(red: 0.97, green: 0.84, blue: 0.45), Color(red: 0.83, green: 0.61, blue: 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        case "1080p": return AnyShapeStyle(Color(red: 0.49, green: 0.77, blue: 1))
-        case "SD": return AnyShapeStyle(Color(red: 0.56, green: 0.58, blue: 0.62))
+        case "1080p", "1440p": return AnyShapeStyle(Color(red: 0.49, green: 0.77, blue: 1))
+        case "CAM": return AnyShapeStyle(Color(red: 0.96, green: 0.55, blue: 0.4))
+        case "SD", "?": return AnyShapeStyle(Color(red: 0.56, green: 0.58, blue: 0.62))
         default: return AnyShapeStyle(Color(red: 0.79, green: 0.81, blue: 0.85))
         }
     }
@@ -538,7 +515,7 @@ struct WhereSection: View {
         return s + " · sans frais en plus"
     }
 
-    private var tags: String { Array(Set(versions.flatMap { $0.clean.tags.filter { ["VF", "MULTI", "VOSTFR"].contains($0) } })).sorted().joined(separator: ", ") }
+    private var tags: String { Array(Set(versions.compactMap { SourceStore.read($0).lang })).sorted().joined(separator: ", ") }
 
     struct WhereItem: Identifiable { let wp: WP; let sub: String; let tail: String; var id: String { wp.n } }
     private func uniq(_ l: [WhereItem]) -> [WhereItem] {

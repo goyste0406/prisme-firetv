@@ -159,80 +159,39 @@ enum ChannelTools {
     static func has(_ r: NSRegularExpression, _ s: String) -> Bool {
         r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
     }
-    private static let spaces = rx(#"\s{2,}"#)
-    private static let q4 = rx(#"\b(4k|8k|uhd|ultra ?hd|2160)"#), q3 = rx(#"\b(fhd|1080)"#), q2 = rx(#"\b(hd|720p?)\b"#),
-                       q0 = rx(#"\b(sd|low|576p?|480p?)\b"#), qm = rx(#"secours|backup|alt\b"#)
+    private static let q4 = rx(#"(?<![a-z])(4k|8k|uhd|ultra ?hd|2160|3840)"#), q3 = rx(#"(?<![a-z])(fhd|full ?hd|1080)"#), q2 = rx(#"(?<![a-z])(hd|720p?)\b"#),
+                       q0 = rx(#"\b(sd|low|bas debit|576p?|480p?)\b"#), qm = rx(#"secours|back ?-?up|\bbkp?\b|\balt\b"#)
 
-    private static let fr = Locale(identifier: "fr_FR")
-    static func fold(_ s: String) -> String {
-        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: fr)
-    }
+    static func fold(_ s: String) -> String { ChannelNames.fold(s) }
     /// Clé de comparaison : minuscules, sans accents, « + » → « plus », « & » → « et », rien que lettres et chiffres.
-    static func nkey(_ s: String) -> String {
-        let f = fold(s).replacingOccurrences(of: "+", with: "plus").replacingOccurrences(of: "&", with: "et")
-        // rien que a–z et 0–9 (comme l'ancienne expression [^a-z0-9]+, sans la compiler à chaque fois)
-        var out = String.UnicodeScalarView()
-        for u in f.unicodeScalars where (u.value >= 97 && u.value <= 122) || (u.value >= 48 && u.value <= 57) { out.append(u) }
-        return String(out)
-    }
-    private static let lead = try! NSRegularExpression(pattern: #"^\s*(?:[\[(|]?\s*(?:fr|fra|france|be|ch|ca|qc|uk|us|vip|4k|hd|fhd|uhd)\s*[\])|:\-–—•·▎┃│★✦◉●_/]+\s*)+"#, options: [.caseInsensitive])
-    /// « FR TF1 » : pays en majuscules suivi d'un simple espace (jamais « BE IN SPORTS »)
-    private static let leadSpace = try! NSRegularExpression(pattern: #"^\s*(?:VIP\s+)?(?:FR|FRA|BE|CH|CA|QC|UK|US)\s+(?!IN\b)(?=\S)"#)
-    private static let tail = try! NSRegularExpression(pattern: #"(?:\s*[\[(|\-–—]?\s*(?:fhd|uhd|ultra ?hd|hdr10?\+?|hdr|dolby(?: vision| atmos)?|hd\+?|sd|hq|lq|4k|8k|hevc|h\.?26[45]|1080[pi]?|720p?|2160p?|576p?|\d{2} ?fps|raw|backup(?: ?\d)?|secours(?: ?\d)?|alt|vip|low|multi(?:[ -]?audio)?|\(fr\)|\[fr\])\s*[\])]?)+\s*$"#, options: [.caseInsensitive])
-    /// symboles décoratifs en fin de nom (« ◉ », « ★ », « Ⓢ »)
-    private static let tailSymbols = try! NSRegularExpression(pattern: #"[\s◉●★☆✦✪⚡Ⓢ⓪-⓿•·|▎┃│*]+$"#)
-    /// lettres en exposant (« ᴴᴰ », « ᶠᴴᴰ », « ᵁᴴᴰ », « ⁴ᴷ », « ᴿᴬᵂ ») : traduites en texte normal
-    private static let superMap: [(String, String)] = [("ᵁᴴᴰ", " UHD"), ("ᶠᴴᴰ", " FHD"), ("ᴴᴰᴿ", " HDR"), ("ᴴᴰ", " HD"), ("⁴ᴷ", " 4K"), ("ᴿᴬᵂ", " RAW"), ("ˢᴰ", " SD"), ("ᴴᴱⱽᶜ", " HEVC")]
-    private static let supers = try! NSRegularExpression(pattern: #"[\u1D2C-\u1D6A\u02B0-\u02FF\u2070-\u209F\u2C7D]+"#)
-
-    static func plain(_ raw: String) -> String {
-        var s = raw
-        for (a, b) in superMap { s = s.replacingOccurrences(of: a, with: b) }
-        return supers.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: " ")
-    }
-
-    /// Vrai nom de la chaîne : « FR| TF1 FHD » → « TF1 ».
-    static func clean(_ raw: String) -> String {
-        var s = plain(raw)
-        s = lead.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
-        s = leadSpace.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
-        var prev = ""
-        while prev != s {
-            prev = s
-            s = tailSymbols.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
-            s = tail.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
-        }
-        s = spaces.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: " ").trimmingCharacters(in: CharacterSet(charactersIn: " -–|:"))
-        return s.count >= 1 ? s : raw
-    }
+    static func nkey(_ s: String) -> String { ChannelNames.nkey(s) }
+    /// Vrai nom de la chaîne : « FR| TF1 FHD » → « TF1 » (règles : ChannelNames).
+    static func clean(_ raw: String) -> String { ChannelNames.parse(raw).name }
 
     /// Qualité, pour garder la meilleure copie comme chaîne principale.
     static func quality(_ raw: String) -> Int {
-        let r = fold(plain(raw))
+        // « TF1 ᶠᴴᴰ » : lettres en exposant ramenées à des lettres normales, détachées du nom
+        var r = raw
+        if !r.utf8.allSatisfy({ $0 < 128 }) {
+            r = supers.stringByReplacingMatches(in: r, range: NSRange(r.startIndex..., in: r), withTemplate: " $0 ").precomposedStringWithCompatibilityMapping
+        }
+        r = fold(r)
+        if has(qm, r) { return -1 }
         if has(q4, r) { return 4 }
         if has(q3, r) { return 3 }
         if has(q2, r) { return 2 }
         if has(q0, r) { return 0 }
-        if has(qm, r) { return -1 }
         return 1
     }
+    private static let supers = rx(#"[\x{1D2C}-\x{1DBF}\x{02B0}-\x{02FF}\x{2070}-\x{209F}\x{2C7D}]+"#)
 
-    /// Pays indiqué devant le nom (« BE| », « CH: », « UK - ») ; rien (ou FR) = France.
-    private static let leadCountry = try! NSRegularExpression(pattern: #"^\s*[\[(|]?\s*(?:vip\s*)?(fr|fra|france|be|ch|ca|qc|uk|us)\s*[\])|:\-–—•·▎┃│★✦◉●_/]"#, options: [.caseInsensitive])
-    private static let leadCountrySpace = try! NSRegularExpression(pattern: #"^\s*(?:VIP\s+)?(FR|FRA|BE|CH|CA|QC|UK|US)\s+(?!IN\b)(?=\S)"#)
-    static func country(_ raw: String) -> String {
-        let m = leadCountry.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)) ?? leadCountrySpace.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw))
-        guard let m, let r = Range(m.range(at: 1), in: raw) else { return "fr" }
-        let c = raw[r].lowercased()
-        return c == "fra" || c == "france" ? "fr" : (c == "qc" ? "ca" : c)
-    }
+    /// Pays de la chaîne : celui du nom (« BE| »), sinon France.
+    static func country(_ raw: String) -> String { ChannelNames.parse(raw).country }
 
-    /// Identité d'une chaîne : pays + vrai nom (« FR| TF1 FHD », « TF1 HEVC » et « TF1 (secours) » = la même chaîne,
+    /// Identité d'une chaîne : pays + vrai nom (« FR| TF1 FHD », « TF1 HEVC », « BE| TF1 » et « TF1 (secours) » = la même chaîne,
     /// même si l'une n'a pas d'identifiant de guide). Restent distinctes : les régions (France 3 Alsace / Paris),
-    /// les « +1 », les autres pays (BE| TF1), les chaînes aux noms différents (TF1 / TF1 Séries Films).
-    static func key(_ ch: Channel) -> String {
-        country(ch.name) + "|" + nkey(clean(ch.name))
-    }
+    /// les « +1 », les chaînes étrangères de même nom (beIN arabe), les noms différents (TF1 / TF1 Séries Films).
+    static func key(_ ch: Channel) -> String { ChannelNames.parse(ch.name, pid: ch.pid, cid: ch.cid).key }
 
     /// Une chaîne par identité, la meilleure qualité d'abord ; l'ordre d'arrivée est conservé.
     /// Si la meilleure copie n'a pas d'identifiant de guide, elle reprend celui d'une autre copie de la même chaîne.
@@ -327,19 +286,43 @@ enum LiveIndex {
         byKey = Dictionary(res.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         PerfLog.note("Index des chaînes : \(res.count) chaînes (\(res.reduce(0) { $0 + $1.sources }) sources) en \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         if Debug.demoServer != nil { dump(res) }
+        let stale = zip(rows.1, rows.2).filter { $0.1 == nil }.map(\.0)
+        if !stale.isEmpty { save(stale, cats: rows.0) }
         return res
+    }
+
+    /// Chaînes importées avec d'anciennes règles de noms : leur nouvelle identité est enregistrée une fois pour toutes,
+    /// en arrière-plan et par petits paquets (le calcul ne se refait pas à chaque ouverture de l'appli).
+    @MainActor private static var saving = false
+    @MainActor private static func save(_ list: [Channel], cats: [String: String]) {
+        guard !saving else { return }
+        saving = true
+        Task.detached(priority: .background) {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            for i in stride(from: 0, to: list.count, by: 400) {
+                let part = list[i..<min(i + 400, list.count)].map { c -> [Any?] in
+                    let d = identity(name: c.name, category: cats[c.pid + ":" + c.cid] ?? "")
+                    return [d.name, d.key, d.q, d.u.rawValue, rulesVersion, c.pid, c.sid, c.name]
+                }
+                _ = await Database.shared.read { db in
+                    db.transaction { d in for r in part { _ = d.run("UPDATE live SET iname=?, ikey=?, iq=?, iu=?, iv=? WHERE pid=? AND sid=? AND name=?", r) }; return true }
+                }
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+            await MainActor.run { saving = false }
+        }
     }
 
     /// Regroupement par identité : nom nettoyé, clé et qualité calculés UNE fois par copie (et non à chaque comparaison).
     /// Version des règles (nettoyage du nom, clé, qualité, univers) : une identité enregistrée avec d'autres règles est recalculée.
-    static let rulesVersion = 1
+    static let rulesVersion = 2
 
     struct Identity { let name: String; let key: String; let q: Int; let u: Univers }
 
     /// Identité d'une copie de chaîne, d'après son nom et le groupe du fournisseur (calculée à l'import).
     static func identity(name: String, category: String) -> Identity {
-        let n = ChannelTools.clean(name)
-        return Identity(name: n, key: ChannelTools.country(name) + "|" + ChannelTools.nkey(n), q: ChannelTools.quality(name),
+        let p = ChannelNames.parse(name, category: category), n = p.name
+        return Identity(name: n, key: p.key, q: ChannelTools.quality(name),
                         u: Univers.of(clean: n, category: category))
     }
 
@@ -347,25 +330,25 @@ enum LiveIndex {
         struct Info { let c: Channel; let clean: String; let q: Int; let rank: Int; let u: Univers? }
         var groups: [String: [Info]] = [:], order: [String] = []
         let measure = Debug.demoServer != nil
-        var tc = 0.0, tk = 0.0, tq = 0.0, tu = 0.0
+        var tc = 0.0, tq = 0.0, tu = 0.0
         func clock() -> Double { measure ? CFAbsoluteTimeGetCurrent() : 0 }
-        for (i, c) in list.enumerated() {
+        ChannelNames.setLands(cats)
+        for (i, c) in list.enumerated() where !ChannelNames.isHeader(c.name) {      // « ##### SPORT ##### » : une ligne de séparation, pas une chaîne
             let n: String, k: String, q: Int
             if i < ids.count, let id = ids[i] {
                 n = id.name; k = id.key; q = id.q
             } else {
                 let a = clock()
-                n = ChannelTools.clean(c.name)
+                let p = ChannelNames.parse(c.name, pid: c.pid, cid: c.cid)
+                n = p.name; k = p.key
                 let b = clock()
-                k = ChannelTools.country(c.name) + "|" + ChannelTools.nkey(n)
-                let d = clock()
                 q = ChannelTools.quality(c.name)
-                tc += b - a; tk += d - b; tq += clock() - d
+                tc += b - a; tq += clock() - b
             }
             if groups[k] == nil { order.append(k) }
             groups[k, default: []].append(Info(c: c, clean: n, q: q, rank: pids.firstIndex(of: c.pid) ?? 99, u: i < ids.count ? ids[i]?.u : nil))
         }
-        defer { if measure { PerfLog.note("  détail index : nettoyage \(Int(tc * 1000)) ms · clé \(Int(tk * 1000)) ms · qualité \(Int(tq * 1000)) ms · univers \(Int(tu * 1000)) ms") } }
+        defer { if measure { PerfLog.note("  détail index : nettoyage \(Int(tc * 1000)) ms · qualité \(Int(tq * 1000)) ms · univers \(Int(tu * 1000)) ms") } }
         return order.compactMap { k -> Entry? in
             guard let G0 = groups[k] else { return nil }
             // même ordre que ordered(_:providerOrder:) : qualité (secours en dernier), ordre des fournisseurs, numéro

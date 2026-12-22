@@ -653,25 +653,17 @@ enum MediaStore {
         if !same.contains(where: { $0.id == it.id }) { same.insert(it, at: 0) }
         // version préférée du profil actif (VF, VFF, VFQ, VOSTFR) en premier ; « Automatique » : MULTI puis VF
         let pref = ProfileStore.langPref
+        // langue et qualité : dans le fichier s'il a déjà été lu, sinon dans son nom, puis dans sa catégorie
+        if same.count > 1 { _ = await SourceLang.categories(same) }
         func score(_ m: MediaItem) -> Int {
-            let t = m.clean.tags, raw = m.name.uppercased()
-            var s = (t.contains("MULTI") ? 30 : t.contains("VF") ? 25 : t.contains("VOSTFR") ? 5 : 15) + (t.contains("4K") ? 6 : t.contains("1080p") ? 4 : 2)
-            switch pref {
-            case "VF": if t.contains("VF") || t.contains("VFF") || t.contains("VFQ") || t.contains("MULTI") { s += 100 }
-            case "VFF": if raw.contains("VFF") || raw.contains("TRUEFRENCH") { s += 100 } else if t.contains("VF") || t.contains("MULTI") { s += 50 }
-            case "VFQ": if raw.contains("VFQ") { s += 100 } else if t.contains("VF") || t.contains("MULTI") { s += 50 }
-            case "VOSTFR": if t.contains("VOSTFR") { s += 100 } else if t.contains("MULTI") { s += 50 }
-            default: break
-            }
-            // Réglages › Lecture : qualité maximale choisie d'office (une version au-dessus de la limite passe après)
-            let rank = t.contains("4K") ? 4 : t.contains("1080p") ? 3 : 2
-            if rank > AppPrefs.maxRank { s -= 60 }
+            var s = SourceStore.read(m).score(pref: pref, maxRank: AppPrefs.maxRank)
             // « Privilégier le français » (fournisseur) : une version marquée d'une autre langue passe après
             if LangRules.preferPids.contains(m.pid), LangRules.foreign(m.name) { s -= 80 }
             if m.id != it.id, unsure(m) { s -= 500 }
             return s
         }
-        return same.sorted { score($0) > score($1) }
+        // note calculée une fois par source ; à égalité, l'ordre reste le même d'une ouverture à l'autre
+        return same.enumerated().map { ($0.offset, score($0.element), $0.element) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map(\.2)
     }
 }
 
@@ -841,6 +833,12 @@ enum InfoLoader {
         m.age = s("mpaa_rating").isEmpty ? s("age") : s("mpaa_rating")
         m.country = s("country")
         m.tmdb = Int(s("tmdb_id").isEmpty ? s("tmdb") : s("tmdb_id")) ?? 0
+        // certains fournisseurs donnent la vraie définition du fichier : utile tant qu'il n'a pas été lu
+        if it.kind == .film, SourceStore.facts(it.id) == nil, let v = info["video"] as? [String: Any] {
+            func n(_ k: String) -> Int { (v[k] as? NSNumber)?.intValue ?? Int((v[k] as? String) ?? "") ?? 0 }
+            var f = SourceFacts(); f.width = n("width"); f.height = n("height")
+            if !f.quality.isEmpty { SourceStore.put(it.id, f) }
+        }
         if it.kind == .series {
             var seasons: [Int: [EpisodeInfo]] = [:]
             func add(_ arr: [[String: Any]], season: Int) {

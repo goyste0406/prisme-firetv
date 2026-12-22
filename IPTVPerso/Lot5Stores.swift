@@ -137,9 +137,12 @@ final class LiveMemory: ObservableObject {
     /// chaînes masquées (identité) et leur nom
     @Published private(set) var hidden: [String: String]
     private init() {
-        direct = ud.dictionary(forKey: "prisme.live.direct") as? [String: String] ?? [:]
-        picks = ud.dictionary(forKey: "prisme.live.picks") as? [String: [String: Int]] ?? [:]
-        hidden = ud.dictionary(forKey: "prisme.live.hidden") as? [String: String] ?? [:]
+        // identités enregistrées avec d'anciennes règles de noms : ramenées aux règles actuelles (une chaîne masquée le reste)
+        func up<V>(_ k: String) -> [String: V] {
+            Dictionary((ud.dictionary(forKey: k) as? [String: V] ?? [:]).map { (ChannelNames.upgrade($0.key), $0.value) }, uniquingKeysWith: { a, _ in a })
+        }
+        direct = up("prisme.live.direct"); picks = up("prisme.live.picks"); hidden = up("prisme.live.hidden")
+        let names: [String: String] = up("prisme.live.directNames"); ud.set(names, forKey: "prisme.live.directNames")
     }
     private func save() {
         ud.set(direct, forKey: "prisme.live.direct"); ud.set(picks, forKey: "prisme.live.picks"); ud.set(hidden, forKey: "prisme.live.hidden")
