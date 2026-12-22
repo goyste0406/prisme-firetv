@@ -24,6 +24,10 @@ struct VodRequest: Identifiable {
     var versions: [(label: String, url: URL)] = []
     /// identifiant de la source de chaque version (même ordre) : ce que VLC y trouve est retenu pour la fenêtre des sources
     var sources: [String] = []
+    /// série : le même épisode dans les autres versions de la série, cherché seulement si « Ça ne marche pas »
+    var others: (() async -> [VodRequest])? = nil
+    /// série : repère de la version jouée (« fournisseur|VF 4K »), comme sur la fiche
+    var version: String? = nil
     /// TV en direct (simulateur : même lecteur, variante « tv ») : la liste de chaînes en cours et la chaîne de départ
     var live: [Channel] = []
     var liveIndex = 0
@@ -207,6 +211,16 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     /// épisode ou film marqué « vu » (fin, épisode suivant) : les sauvegardes régulières ne le ramènent plus en arrière
     private var finished = false
 
+    // « Ça ne marche pas » : ce qui a déjà été essayé pour cette vidéo
+    private var triedAudio: Set<Int32> = []
+    private var triedSources: Set<String> = []
+    private var otherReqs: [VodRequest]?
+    /// mémoire tampon agrandie (image qui saccade et pas d'autre source)
+    private var bigCache = false
+    /// source prise après un signalement : retenue une fois qu'elle a vraiment joué un moment
+    private var trial: (id: String, played: Double)?
+    private var failed = false
+
     private var sleepAfter: TimeInterval { Double(Debug.sleepAfterSeconds ?? 90 * 60) }
 
     init(request: VodRequest, onClose: @escaping () -> Void) {
@@ -299,6 +313,8 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             self.toast(on ? "Arrêt à " + PlayerUI.hm(self.ui.bedMinutes) + " : pause et place gardée" : "Arrêt au coucher désactivé")
         }
         ui.whatSaid = { [weak self] in self?.whatSaid() }
+        ui.trouble = { [weak self] k in self?.trouble(k) }
+        ui.setSubDelay = { [weak self] s in self?.applySubDelay(s, save: true) }
         if isLive {
             ui.live = true
             ui.setVersion = { [weak self] i in self?.switchSource(i) }
@@ -318,6 +334,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         gen += 1
         seeked = false; retried = false; shownTracks = false; userTracks = false; lastTick = -1
         restartAt = at
+        failed = false
         ui.message = nil; ui.loading = true
         var url = req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].url : req.url
         if isLive {
@@ -330,7 +347,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             Task { @MainActor in LivePrefs.shared.played(ch) }
         }
         let media = VLCMedia(url: url)
-        media.addOption(isLive ? ":network-caching=1500" : ":network-caching=2000")
+        media.addOption(isLive ? ":network-caching=\(bigCache ? 6000 : 1500)" : ":network-caching=\(bigCache ? 10000 : 2000)")
         // Réglages (1.7.1) : apparence des sous-titres, décodage matériel
         for o in AppPrefs.subOptions { media.addOption(o) }
         if !AppPrefs.hwDecode { media.addOption(":avcodec-hw=none") }
@@ -355,8 +372,9 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             guard let self, self.gen == g, self.ui.loading, self.ui.message == nil else { return }
             if self.isLive, AppPrefs.failover > 0, self.trySource(after: self.sourceIndex) { return }
             self.ui.loading = false
+            self.failed = !self.isLive
             self.ui.message = self.isLive ? "Cette chaîne ne répond pas.\nChoisis une autre chaîne ou une autre source, ou réessaie plus tard."
-                                          : "La lecture ne démarre pas.\nEssaie une autre version depuis la fiche, ou réessaie plus tard."
+                                          : "La lecture ne démarre pas.\n\nOK pour essayer une autre source"
         }
         stallWork = w
         // Réglages › TV en direct : délai de bascule vers la source suivante (25 s par défaut, comme avant)
@@ -449,6 +467,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         case .downArrow: ui.options = true; ui.osd = true
         case .select where (cutDone || bedDone) && !player.isPlaying:
             closeWork?.cancel(); ui.message = nil; player.play(); showOSD()
+        case .select where failed: trouble("image")
         case .select: if ui.osd { togglePause() } else { showOSD() }
         case .playPause: togglePause()
         default: super.pressesBegan(presses, with: event)
@@ -491,7 +510,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             if self.ui.loading, self.lastTick >= 0, p != self.lastTick { self.ui.loading = false; self.stallWork?.cancel() }
             self.lastTick = p
             // journal : seulement le temps réellement joué (ni les pauses ni les sauts)
-            if self.player.isPlaying, self.playedLast >= 0, p - self.playedLast > 0, p - self.playedLast < 3 { self.played += p - self.playedLast }
+            if self.player.isPlaying, self.playedLast >= 0, p - self.playedLast > 0, p - self.playedLast < 3 { self.played += p - self.playedLast; self.trialTick(p - self.playedLast) }
             self.playedLast = p
             if self.isLive {
                 if !self.shownTracks, p > 0 { self.shownTracks = true; self.readTracks() }
@@ -528,6 +547,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         ui.subs = zip(si, sn).map { PlayerOption(id: $0.0.int32Value, name: $0.1) }
         ui.subCur = player.currentVideoSubTitleIndex
         applyAspect(ui.aspect)
+        applySubDelay(SourceMemory.subDelay(currentSource), save: false)
         let source = req.sources.indices.contains(versionIndex) ? req.sources[versionIndex] : ""
         if !isLive, !source.isEmpty, let f = SourceFacts.playing(player) {
             // l'en-tête déjà lu est plus précis (noms des pistes, HDR) ; ce que VLC annonce complète le reste
@@ -609,6 +629,136 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         toast("Version : " + req.versions[i].label)
     }
 
+    // MARK: « Ça ne marche pas »
+
+    /// identifiant de la source jouée (copie de la chaîne, version du film, version de la série)
+    private var currentSource: String {
+        if isLive { return sources.indices.contains(sourceIndex) ? sources[sourceIndex].id : "" }
+        if req.sources.indices.contains(versionIndex) { return req.sources[versionIndex] }
+        return req.sources.first ?? ""
+    }
+
+    private func resetTrouble() { triedAudio = []; triedSources = []; otherReqs = nil; trial = nil; bigCache = false; failed = false }
+
+    private func applySubDelay(_ s: Double, save: Bool) {
+        let v = max(-10, min(10, s))
+        player.currentVideoSubTitleDelay = Int(v * 1_000_000)      // VLC compte en microsecondes
+        ui.subDelay = v
+        if save { SourceMemory.setSubDelay(currentSource, v); DataCount.write("sous-titres décalés : " + PlayerUI.delayText(v)) }
+    }
+
+    private func trouble(_ k: String) {
+        readTracks()
+        DataCount.write("ça ne marche pas : " + k)
+        if k == "subs" { ui.panel = .sub("delay"); return }
+        ui.panel = .none; ui.options = false
+        triedAudio.insert(ui.audioCur)
+        let audio = ui.audio.map { (id: $0.id, name: $0.name) }
+        if k == "sound", let cur = audio.first(where: { $0.id == ui.audioCur }) {
+            player.audio?.isMuted = false
+            // d'abord une autre piste de la même langue dans ce fichier (souvent un format de son que la télé ne lit pas)
+            let c = TrackLang.code(cur.name)
+            if let t = audio.first(where: { !triedAudio.contains($0.id) && !TrackLang.isSpecial($0.name) && TrackLang.code($0.name) == c }) { useAudio(t.id, t.name); return }
+        }
+        if k == "lang", let a = TrackPick.audio(audio.filter { !triedAudio.contains($0.id) }, pref: ProfileStore.langPref, current: ui.audioCur),
+           a != ui.audioCur, let t = audio.first(where: { $0.id == a }), !triedAudio.contains(a) { useAudio(t.id, t.name); return }
+        nextSource(k)
+    }
+
+    private func useAudio(_ id: Int32, _ name: String) {
+        userTracks = true
+        player.currentAudioTrackIndex = id; ui.audioCur = id
+        triedAudio.insert(id)
+        rememberLang(audio: true)
+        toast("Audio : " + name + " · toujours pas ? Recommence", seconds: 5)
+    }
+
+    /// Autre source au même moment. Celle-ci est signalée : elle passera en dernier la prochaine fois.
+    private func nextSource(_ k: String) {
+        let p = position > 0 ? position : (restartAt ?? req.startAt), old = currentSource
+        triedSources.insert(old)
+        if isLive {
+            let L = sources.indices.filter { !triedSources.contains(sources[$0].id) }
+            guard let i = pickSource(k, L.map { ($0, LiveSourceLabel.text(sources[$0]), sources[$0].pid) }, current: ui.versions.indices.contains(sourceIndex) ? ui.versions[sourceIndex] : "", host: sources.indices.contains(sourceIndex) ? sources[sourceIndex].pid : nil) else { noOther(k, at: p); return }
+            SourceMemory.markBad(old)
+            sourceIndex = i; ui.versionCur = i
+            trial = (sources[i].id, 0); triedAudio = []
+            start()
+            toast("Autre source : " + LiveSourceLabel.text(sources[i]), seconds: 5)
+            return
+        }
+        if req.versions.count > 1 {
+            let L = req.versions.indices.filter { !(req.sources.indices.contains($0) && triedSources.contains(req.sources[$0])) && $0 != versionIndex }
+            let host = req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].url.host : req.url.host
+            guard let i = pickSource(k, L.map { ($0, req.versions[$0].label, req.versions[$0].url.host) }, current: req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].label : "", host: host) else { noOther(k, at: p); return }
+            SourceMemory.markBad(old)
+            versionIndex = i; ui.versionCur = i
+            trial = (currentSource, 0); triedAudio = []
+            start(at: p)
+            toast("Autre source, même moment : " + req.versions[i].label, seconds: 5)
+            return
+        }
+        // série : le même épisode dans une autre version, cherché à la demande
+        guard let find = req.others else { noOther(k, at: p); return }
+        if let L = otherReqs { useOther(k, L, at: p, old: old); return }
+        toast("prisme cherche une autre source…", seconds: 8)
+        let key = req.key
+        Task { @MainActor [weak self] in
+            let L = await find()
+            guard let self, self.req.key == key else { return }
+            self.otherReqs = L
+            self.useOther(k, L, at: p, old: old)
+        }
+    }
+
+    private func pickSource(_ k: String, _ L: [(i: Int, label: String, host: String?)], current: String, host: String?) -> Int? {
+        k == "lag" ? SourceMemory.lighter(than: current, host: host, among: L) : L.first?.i
+    }
+
+    private func useOther(_ k: String, _ L: [VodRequest], at p: Double, old: String) {
+        let free = L.enumerated().filter { !triedSources.contains($0.element.sources.first ?? "") }
+        guard let i = pickSource(k, free.map { ($0.offset, $0.element.meta, $0.element.url.host) }, current: req.meta, host: req.url.host) else { noOther(k, at: p); return }
+        SourceMemory.markBad(old)
+        savePosition()
+        let tried = triedSources, all = otherReqs
+        var r = L[i]
+        r.startAt = p
+        switchTo(r, toast: false)
+        triedSources = tried; otherReqs = all
+        trial = (currentSource, 0)
+        toast("Autre source, même moment : " + r.meta, seconds: 5)
+    }
+
+    private func noOther(_ k: String, at p: Double) {
+        let many = triedSources.count > 1
+        triedSources = []; triedAudio = []
+        if failed { ui.message = "Aucune autre source ne répond.\nRéessaie plus tard."; failed = false; return }
+        if k == "lag", !bigCache {
+            // pas d'autre source : une réserve de vidéo plus grande avant de lire
+            bigCache = true
+            start(at: isLive ? nil : p)
+            toast("Pas d'autre source : prisme prépare plus de vidéo d'avance", seconds: 5)
+            return
+        }
+        toast(many ? "Toutes les sources ont été essayées" : "Pas d'autre source chez tes fournisseurs", seconds: 5)
+    }
+
+    /// la source de remplacement a joué une minute : elle est retenue pour la prochaine fois
+    private func trialTick(_ dt: Double) {
+        guard var t = trial, t.id == currentSource else { return }
+        t.played += dt
+        let need = Debug.arg("prisme.debug.trial").flatMap { Double($0) } ?? 60
+        if t.played < need { trial = t; return }
+        trial = nil
+        SourceMemory.markGood(t.id)
+        if let e = req.episode, let v = req.version {
+            // les prochains épisodes partent de cette version de la série
+            mem.version = v; mem.save(e.series)
+        }
+        DataCount.write("source retenue : " + t.id)
+        toast("Source retenue pour la prochaine fois")
+    }
+
     // MARK: son de nuit
 
     private static func nowMinutes() -> Int { let c = Calendar.current.dateComponents([.hour, .minute], from: Date()); return (c.hour ?? 0) * 60 + (c.minute ?? 0) }
@@ -662,8 +812,11 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         let ch = liveChannel
         if sources.isEmpty || sources.first.map({ ChannelTools.key($0) != ChannelTools.key(ch) }) ?? true {
             let copies = LiveIndex.entry(ch)?.copies ?? [ch]
-            sources = copies.isEmpty ? [ch] : copies
-            sourceIndex = max(0, sources.firstIndex { $0.id == ch.id } ?? 0)
+            let base = copies.isEmpty ? [ch] : copies
+            // chaîne prise « au mieux » (première copie) : l'ordre retenu s'applique ; copie choisie exprès : on la garde
+            let auto = base.first?.id == ch.id
+            sources = SourceMemory.order(base, id: { $0.id })
+            sourceIndex = auto ? 0 : max(0, sources.firstIndex { $0.id == ch.id } ?? 0)
             // Réglages › Lecture : qualité maximale (la meilleure source sous la limite, si la chaîne a été prise « au mieux »)
             if sourceIndex == 0, AppPrefs.maxQuality > 0,
                let i = sources.firstIndex(where: { ChannelTools.quality($0.name) <= AppPrefs.maxRank }) { sourceIndex = i }
@@ -776,6 +929,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             self.recent.removeAll { $0 == self.liveIndex }; self.recent.insert(self.liveIndex, at: 0)
             self.flushJournal()
             self.liveIndex = i; self.sources = []
+            self.resetTrouble()
             self.loadLive(); self.start()
         }
         zapWork = w
@@ -930,8 +1084,9 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
                 // en direct : la source suivante (autre qualité ou autre fournisseur), comme le simulateur
                 if self.isLive, self.trySource(after: self.sourceIndex) { return }
                 self.ui.loading = false; self.stallWork?.cancel()
+                self.failed = !self.isLive
                 self.ui.message = self.isLive ? "Cette chaîne ne répond pas.\nChoisis une autre chaîne ou une autre source, ou réessaie plus tard (ton abonnement est peut-être utilisé sur un autre appareil)."
-                    : "Lecture impossible.\nEssaie une autre version depuis la fiche, ou réessaie plus tard (ton abonnement est peut-être utilisé sur un autre appareil)."
+                    : "Lecture impossible.\nTon abonnement est peut-être utilisé sur un autre appareil.\n\nOK pour essayer une autre source"
             case .ended where self.isLive:
                 // le serveur a coupé le flux (fréquent en direct) : on se reconnecte tout seul, 3 fois en 2 minutes au plus
                 self.drops = self.drops.filter { Date().timeIntervalSince($0) < 120 }
@@ -1382,6 +1537,7 @@ extension VodPlayerController {
     private func switchTo(_ n: VodRequest, toast t: Bool) {
         flushJournal()
         req = n; versionIndex = 0
+        resetTrouble()
         setupUI(); start()
         if t, let e = n.episode { toast("⚡ " + episodeLabel(e.season, e.number) + " enchaîne sans attente · " + (e.version.isEmpty ? "" : e.version + " · ") + e.provider) }
     }

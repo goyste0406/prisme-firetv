@@ -60,6 +60,15 @@ enum FilmNext {
         r.sources = [x.id]
         r.cast = f?.cast.prefix(6).map(\.n) ?? []
         r.film = FilmCtx(item: x, pick: { await FilmNext.pick(for: x) })
+        // « Ça ne marche pas » : les autres sources du film, cherchées seulement si besoin (même clé de reprise)
+        let kicker = r.kicker, cast = r.cast, film = r.film
+        r.others = {
+            let store = ProviderStore.shared
+            return await MediaStore.versions(of: x, pids: store.active.map(\.id)).filter { $0.id != x.id }.compactMap { v in
+                guard let o = request(v) else { return nil }
+                return VodRequest(url: o.url, key: x.id, item: x.id, title: title, subtitle: "", icon: x.posterURL, startAt: 0, kicker: kicker, meta: o.meta, cast: cast, sources: [v.id], film: film)
+            }
+        }
         return r
     }
 }

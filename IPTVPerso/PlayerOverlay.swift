@@ -117,6 +117,19 @@ final class PlayerUI: ObservableObject {
     var setNight: (String) -> Void = { _ in }
     var setBedStop: (Bool) -> Void = { _ in }
     var whatSaid: () -> Void = {}
+    /// « Ça ne marche pas » : son, langue, image, sous-titres, démarrage
+    var trouble: (String) -> Void = { _ in }
+    /// décalage des sous-titres (secondes ; positif = plus tard)
+    @Published var subDelay: Double = 0
+    var setSubDelay: (Double) -> Void = { _ in }
+    static let troubles: [(id: String, icon: String, title: String, sub: String)] = [
+        ("sound", "speaker.slash", "Pas de son", "Une autre piste, sinon une autre source"),
+        ("lang", "globe", "Mauvaise langue", "La langue de ton profil, dans ce fichier ou dans un autre"),
+        ("lag", "wifi.exclamationmark", "L'image saccade ou se fige", "Une source plus légère, au même moment"),
+        ("subs", "captions.bubble", "Sous-titres décalés", "Les avancer ou les retarder"),
+        ("image", "rectangle.slash", "Image noire ou mauvaise vidéo", "Une autre source, au même moment"),
+    ]
+    static func delayText(_ s: Double) -> String { s == 0 ? "aucun décalage" : String(format: "%@%.1f s", s > 0 ? "+" : "−", abs(s)).replacingOccurrences(of: ".", with: ",") }
     var stillWatching: () -> Void = {}
     var pauseForLater: () -> Void = {}
     var togglePause: () -> Void = {}
@@ -161,6 +174,8 @@ final class PlayerUI: ObservableObject {
         case "image": return ("viewfinder", "Image", PlayerUI.aspects.first { $0.0 == aspect }?.1 ?? "Auto")
         case "night": return ("moon", "Son de nuit", (night == "auto" ? "Auto après " + Self.hm(bedMinutes) : night == "on" ? "Toujours" : "Jamais") + (nightActive ? " · actif" : ""))
         case "bedstop": return ("bed.double", "Arrêt à " + Self.hm(bedMinutes), bedStop ? "Activé" : "Désactivé")
+        case "trouble": return ("exclamationmark.bubble", "Ça ne marche pas", "Son, langue, image, sous-titres")
+        case "delay": return ("captions.bubble", "Décaler les sous-titres", Self.delayText(subDelay))
         case "stopafter": return ("moon.zzz", "Arrêt après cet épisode", stopAfter ? "Activé" : "Désactivé")
         default: return ("info.circle", "Infos du flux", info.first?.1 ?? "")
         }
@@ -297,6 +312,17 @@ struct PlayerOverlay: View {
                         .disabled(!m.options)
                         .padding(.top, 22)
                     }
+                    Button { m.options = false; m.panel = .sub("trouble") } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.bubble").font(.system(size: 22, weight: .semibold))
+                            Text("Ça ne marche pas").font(P.font(25, .bold))
+                        }
+                        .padding(.horizontal, 28).frame(height: 62)
+                    }
+                    .buttonStyle(PlayerChipStyle())
+                    .focused($focus, equals: "trouble")
+                    .disabled(!m.options)
+                    .padding(.top, 22)
                 }
             }
         }
@@ -336,6 +362,7 @@ struct PlayerOverlay: View {
                 }
                 .padding(.bottom, 4)
                 ForEach(m.shortcuts, id: \.self) { k in row(k) }
+                row("trouble")
                 Divider().overlay(Color.white.opacity(0.15))
                 rowButton(icon: m.live || m.series ? "list.bullet.rectangle" : "rectangle.grid.1x2",
                           title: m.live ? "Chaînes et tout le reste" : m.series ? "Épisodes et tout le reste" : "Tous les réglages", value: "↑ ou OK", key: "all") { m.panel = .full }
@@ -445,6 +472,7 @@ struct PlayerOverlay: View {
             chip("Son de nuit : " + (m.night == "auto" ? "auto" : m.night == "on" ? "toujours" : "jamais"), key: "c-night") { m.used("night"); m.panel = .sub("night") }
             chip("Infos du flux", key: "c-info") { m.used("info"); m.panel = .sub("info") }
         }
+        HStack(spacing: 12) { chip("Ça ne marche pas", key: "c-trouble") { m.panel = .sub("trouble") } }
         if !m.introLearned.isEmpty {
             Text("Intro apprise : " + m.introLearned).font(P.font(20)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
             chip("Oublier le moment de l'intro", key: "c-forget") { m.forgetIntro() }
@@ -502,7 +530,7 @@ struct PlayerOverlay: View {
             // passer sur une chaîne ne lance rien : seul OK change de chaîne (simulateur « OK pour regarder »)
         }
         Divider().overlay(Color.white.opacity(0.15)).padding(.vertical, 10)
-        ForEach(["guide", "version", "audio", "subs", "image", "night"], id: \.self) { k in row(k) }
+        ForEach(["trouble", "guide", "version", "audio", "subs", "image", "night"], id: \.self) { k in row(k) }
     }
 
     /// 253 : Guide TV de la chaîne (simulateur : heure, titre, genre · horaires, « EN COURS » ; passé grisé)
@@ -543,7 +571,7 @@ struct PlayerOverlay: View {
     }
 
     @ViewBuilder private var vodList: some View {
-        ForEach(["audio", "subs", "version", "image", "night"], id: \.self) { k in row(k) }
+        ForEach(["trouble", "audio", "subs", "version", "image", "night"], id: \.self) { k in row(k) }
         Divider().overlay(Color.white.opacity(0.15)).padding(.vertical, 10)
         Text("CE SOIR").font(P.font(20, .bold)).tracking(3).foregroundStyle(.white.opacity(0.65))
         Text(ceSoir).font(P.font(25)).padding(.top, 6).padding(.bottom, 8).fixedSize(horizontal: false, vertical: true)
@@ -582,6 +610,19 @@ struct PlayerOverlay: View {
         switch k {
         case "guide":
             guideList
+        case "trouble":
+            Text("prisme essaie une autre piste ou une autre source, reprend au même moment, puis retient ce qui marche.")
+                .font(P.font(21)).foregroundStyle(.white.opacity(0.65)).padding(.bottom, 8).fixedSize(horizontal: false, vertical: true)
+            ForEach(PlayerUI.troubles.filter { !m.live || $0.id != "subs" }, id: \.id) { t in
+                rowButton(icon: t.icon, title: t.title, value: t.sub, key: "t-" + t.id) { m.trouble(t.id) }
+            }
+        case "delay":
+            Text(PlayerUI.delayText(m.subDelay)).font(P.font(40, .bold)).monospacedDigit().frame(maxWidth: .infinity).padding(.vertical, 14).accessibilityIdentifier("sub-delay")
+            choice("Sous-titres en avance : les retarder de 0,5 s", on: false, key: "d+") { m.setSubDelay(m.subDelay + 0.5) }
+            choice("Sous-titres en retard : les avancer de 0,5 s", on: false, key: "d-") { m.setSubDelay(m.subDelay - 0.5) }
+            choice("Remettre à zéro", on: false, key: "d0") { m.setSubDelay(0) }
+            choice("Choisir d'autres sous-titres", on: false, key: "dx") { m.panel = .sub("subs") }
+            Text("prisme garde ce réglage pour cette vidéo.").font(P.font(21)).foregroundStyle(.white.opacity(0.6)).padding(.top, 8)
         case "audio":
             if m.audio.isEmpty { Text("Une seule piste audio dans ce fichier.").font(P.font(24)).foregroundStyle(.white.opacity(0.7)) }
             ForEach(m.audio) { o in choice(o.name, on: o.id == m.audioCur, key: "a\(o.id)") { m.setAudio(o.id); m.panel = .full } }
@@ -663,7 +704,7 @@ struct PlayerOverlay: View {
                 if case let .sub(k) = old { focus = "c-" + k; return }
                 m.epSeason = m.episodes.first { $0.id == m.epCur }?.season ?? m.epSeason
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = "ep" + m.epCur }
-            case .full: focus = ["audio", "subs", "version", "image", "night", "bedstop", "info"].contains(m.lastKey) ? m.lastKey : "audio"
+            case .full: focus = ["trouble", "audio", "subs", "version", "image", "night", "bedstop", "info"].contains(m.lastKey) ? m.lastKey : "audio"
             case let .sub(k):
                 switch k {
                 case "audio": focus = "a\(m.audioCur)"
@@ -672,6 +713,8 @@ struct PlayerOverlay: View {
                 case "image": focus = "i" + m.aspect
                 case "night": focus = "n" + m.night
                 case "guide": focus = guideFocus
+                case "trouble": focus = "t-sound"
+                case "delay": focus = "d+"
                 default: focus = "info-back"
                 }
             case .none: focus = nil

@@ -865,6 +865,23 @@ struct RatingSpark: View {
 
 /// Épisode absent de la version choisie, pris dans une autre version de la même série.
 struct EpisodeFill {
+    /// Le même épisode dans les autres versions de la série (« Ça ne marche pas » du lecteur), les mieux adaptées d'abord.
+    @MainActor
+    static func same(_ item: MediaItem, title: String, source: String, season: Int, number: Int, fiche: Fiche?) async -> [VodRequest] {
+        let store = ProviderStore.shared
+        let all = await MediaStore.versions(of: item, pids: store.active.map(\.id)).filter { $0.id != source }
+        var out: [VodRequest] = []
+        for v in all.prefix(8) {
+            guard let p = store.provider(v.pid) else { continue }
+            let vi = await InfoLoader.load(v)
+            guard let e = vi.seasons.flatMap(\.episodes).first(where: { $0.season == season && $0.number == number }),
+                  var r = EpisodeLogic.request(item, title: title, info: vi, provider: p, episode: e, from: 0, fiche: fiche, version: SourceLang.short(v), source: v.id) else { continue }
+            r.version = v.pid + "|" + v.clean.tags.joined(separator: " ")
+            out.append(r)
+        }
+        return out
+    }
+
     let episode: EpisodeInfo
     let version: MediaItem
     let info: MediaInfo

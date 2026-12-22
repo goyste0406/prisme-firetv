@@ -663,8 +663,13 @@ enum MediaStore {
             return s
         }
         // note calculée une fois par source ; à égalité, l'ordre reste le même d'une ouverture à l'autre
-        return same.enumerated().map { ($0.offset, score($0.element), $0.element) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map(\.2)
+        return same.enumerated().map { ($0.offset, score($0.element), $0.element) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.map(\.2).memoryOrdered()
     }
+}
+
+private extension Array where Element == MediaItem {
+    /// « Ça ne marche pas » : la source retenue d'abord, celles que tu as signalées à la fin
+    func memoryOrdered() -> [MediaItem] { SourceMemory.order(self, id: { $0.id }) }
 }
 
 // MARK: - Reprise de lecture et historique (données à toi : gardées d'une version à l'autre)

@@ -119,6 +119,8 @@ struct UpdatePanel: View {
     @ObservedObject private var pi = PiUpdate.shared
     @State private var typed = ""
     @State private var asking = false
+    /// en arrivant de la gauche, la sélection va sur le bouton principal (et non sur la ligne d'en face)
+    @FocusState private var main: Bool
 
     private var current: String { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") + " (\(PiUpdate.build))" }
     private var line: (String, String) {
@@ -152,6 +154,7 @@ struct UpdatePanel: View {
                 default: Task { await pi.check() }
                 }
             }
+            .focused($main)
             PrefRow(title: "Adresse du Raspberry Pi", value: pi.address.isEmpty ? "automatique" : pi.address, sub: "À remplir seulement s'il n'est pas trouvé tout seul.") { asking.toggle(); typed = pi.address }
             if asking {
                 PVField(label: "Adresse", text: $typed, placeholder: "ex : 192.168.1.20")
@@ -160,6 +163,7 @@ struct UpdatePanel: View {
             PrefInfo(title: "Validité de l'installation", value: DeviceInfo.installValidity)
             Text("La signature d'Apple dure 7 jours : le Raspberry Pi la renouvelle tout seul, la nuit.").font(P.font(20)).foregroundStyle(P.faint).padding(.horizontal, 22)
         }
+        .defaultFocus($main, true, priority: .userInitiated)
         .task { await pi.check() }
     }
     private var busy: Bool { switch pi.phase { case .idle, .searching, .running: return true; default: return false } }

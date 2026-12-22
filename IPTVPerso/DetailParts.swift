@@ -102,6 +102,7 @@ enum EpisodeLogic {
         var r = VodRequest(url: url, key: key(item, e), item: item.id, title: et.isEmpty ? title : et,
                            subtitle: "Saison \(e.season) · Épisode \(e.number)" + (e.title.isEmpty ? "" : " · " + e.title), icon: item.posterURL, startAt: from)
         r.sources = [source]
+        r.others = { await EpisodeFill.same(item, title: title, source: source, season: e.season, number: e.number, fiche: fiche) }
         r.kicker = title.uppercased() + " · SAISON \(e.season) · ÉPISODE \(e.number)"
         r.meta = (version.isEmpty ? "" : version + " · ") + "chez " + provider.name
         let f = fiche ?? item.fiche
