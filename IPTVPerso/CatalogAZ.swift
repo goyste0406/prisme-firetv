@@ -220,9 +220,12 @@ struct CatalogAZView: View {
             return [("", "Tous")] + G.map { ($0, $0) }
         case "years":
             let y = Calendar.current.component(.year, from: Date())
-            return [("", "Toutes")] + (0..<3).map { (String(y - $0), String(y - $0)) }
-                + ["2020-2029", "2010-2019", "2000-2009", "1990-1999", "1980-1989", "1900-1979"].map { ($0, Self.yearLabel($0)) }
-        case "note": return [("0", "Toutes")] + [8, 7, 6, 5].map { (String($0), "★ \($0) et plus") }
+            let recent: [String] = [String(y), String(y - 1), String(y - 2)]
+            let decades: [String] = ["2020-2029", "2010-2019", "2000-2009", "1990-1999", "1980-1989", "1900-1979"]
+            var out: [(String, String)] = [("", "Toutes")]
+            for v in recent + decades { out.append((v, Self.yearLabel(v))) }
+            return out
+        case "note": return [("0", "Toutes"), ("8", "★ 8 et plus"), ("7", "★ 7 et plus"), ("6", "★ 6 et plus"), ("5", "★ 5 et plus")]
         case "lang": return [("", "Toutes"), ("fr", "En français"), ("vost", "VOSTFR")]
         case "pid": return [("", "Tous")] + store.active.map { ($0.id, $0.name) }
         default: return [("az", "A à Z"), ("note", "Les mieux notés"), ("year", "Les plus récents")]

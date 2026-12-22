@@ -786,21 +786,20 @@ final class Visite: XCTestCase {
 
     /// Test des goûts (grands classiques), puis ses effets sur la fiche, l'accueil et les réglages.
     func gouts() {
-        // MES GOÛTS : le test en entier (8 titres, 5 duels, ambiances, « jamais de… »), puis ses effets
+        // MES GOÛTS : deux tests de films puis un de séries ; aucun titre ne revient, jamais de film contre une série
         relaunch(["-prisme.debug.taste", "1", "-prisme.debug.tab", "films"], wait: 12)
-        shot("D0-gouts-intro")
-        press(.select); Thread.sleep(forTimeInterval: 1.5); shot("D1-gouts-carte-01")
-        let verdicts = [0, 0, 2, 1, 0, 2, 0, 0]   // 0 j'aime, 1 pas vu, 2 pas pour moi
-        for (i, v) in verdicts.enumerated() {
-            if v > 0 { press(.left, v) }
-            press(.select); Thread.sleep(forTimeInterval: 1.2)
-            shot(String(format: "D1-gouts-carte-%02d", i + 2))
+        var seen: [String] = []
+        for (n, k) in ["Film", "Film", "Série"].enumerated() {
+            if n > 0 { press(.right); press(.select); Thread.sleep(forTimeInterval: 1.5) }   // « Faire un autre test »
+            shot("D0-gouts-intro-\(n)")
+            if k == "Série" { press(.right) }
+            press(.select); Thread.sleep(forTimeInterval: 1.5)
+            seen += goutsTest(n, k)
         }
-        for i in 1...5 { if i % 2 == 0 { press(.right) }; press(.select); Thread.sleep(forTimeInterval: 1.2); shot(String(format: "D2-gouts-duel-%02d", i)) }
-        press(.select); press(.right); press(.select); shot("D3-gouts-ambiances")
-        press(.down, 3); press(.select); Thread.sleep(forTimeInterval: 1); shot("D4-gouts-jamais")
-        press(.up, 4); press(.select); shot("D4b-gouts-jamais-horreur")
-        press(.down, 5); press(.select); Thread.sleep(forTimeInterval: 3); shot("D5-gouts-resultat")
+        attach("gouts-titres", seen.joined(separator: "\n"))
+        XCTAssertGreaterThanOrEqual(seen.count, 90)
+        let twice = Dictionary(grouping: seen, by: { $0 }).filter { $0.value.count > 1 }.keys
+        XCTAssertTrue(twice.isEmpty, "titres revenus : " + twice.joined(separator: ", "))
         press(.select); Thread.sleep(forTimeInterval: 2); shot("D6-gouts-fini")
         relaunch(["-prisme.debug.open", "film:demo:1000"])
         shot("D7-gouts-fiche-score")
@@ -811,6 +810,37 @@ final class Visite: XCTestCase {
         for _ in 0..<3 where !focused().contains("Steven") { press(.left) }
         press(.select); Thread.sleep(forTimeInterval: 1.5)
         for i in 1...9 { press(.down); shot(String(format: "D9-gouts-reglages-%02d", i)) }
+    }
+
+    /// Un test complet ; rend les titres montrés.
+    private func goutsTest(_ n: Int, _ kind: String) -> [String] {
+        var out: [String] = []
+        let card = app.descendants(matching: .any)["gout-carte"]
+        for i in 0..<20 {
+            guard card.waitForExistence(timeout: i == 0 ? 8 : 2) else { break }
+            let t = card.label; out.append(t)
+            XCTAssertTrue(t.hasPrefix(kind + " : "), "pas du bon type : " + t)
+            if i < 4 { shot("D1-gouts-\(n)-carte-\(i)") }
+            let v = [0, 0, 2, 1, 0, 2][i % 6]   // 0 j'aime, 1 pas vu, 2 pas pour moi
+            if v > 0 { press(.left, v) }
+            press(.select); Thread.sleep(forTimeInterval: 0.8)
+        }
+        let a = app.descendants(matching: .any)["gout-d0"], b = app.descendants(matching: .any)["gout-d1"]
+        for i in 0..<10 {
+            guard a.waitForExistence(timeout: 4), b.exists else { XCTFail("duel \(i) absent"); break }
+            out += [a.label, b.label]
+            XCTAssertTrue(a.label.hasPrefix(kind + " : ") && b.label.hasPrefix(kind + " : "), "duel mélangé : " + a.label + " / " + b.label)
+            if i < 3 { shot("D2-gouts-\(n)-duel-\(i)") }
+            if i % 2 == 0 { press(.right) }
+            press(.select); Thread.sleep(forTimeInterval: 0.8)
+        }
+        if n == 0 { press(.select); press(.right); press(.select) }
+        shot("D3-gouts-\(n)-ambiances")
+        press(.down, 3); press(.select); Thread.sleep(forTimeInterval: 1); shot("D4-gouts-\(n)-jamais")
+        if n == 0 { press(.up, 4); press(.select); shot("D4b-gouts-jamais-horreur"); press(.down, 5) }
+        press(.select); Thread.sleep(forTimeInterval: 4); shot("D5-gouts-\(n)-resultat")
+        XCTAssertTrue(focused().contains("Terminer"), focused())
+        return out
     }
 
     func lecteur() {

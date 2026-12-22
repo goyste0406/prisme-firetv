@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - Test « Mes goûts » (présentation du simulateur : en-tête avatar + progression, cartes, duels, « Jamais de… »,
 // résultat « Voici ce que prisme a compris »). Deux étapes ajoutées d'après les recherches (validées par Steven) :
 // les ambiances (groupes de 3 affiches + 3 mots, méthode MovieLens) et le contexte (films / séries, soir de semaine).
+// Le test se refait autant qu'on veut : films OU séries, jamais les mêmes titres, et les réponses s'additionnent.
 
 struct TasteTestView: View {
     let pid: String
@@ -19,11 +20,19 @@ struct TasteTestView: View {
         case never
     }
 
-    static let cardsTotal = 8, duelsTotal = 5
+    /// titres connus demandés (« pas vu » ne compte pas), titres montrés au plus, duels
+    static let cardsTotal = 12, cardsMax = 20, duelsTotal = 10
     private var total: Int { TasteTestView.cardsTotal + TasteTestView.duelsTotal + 2 }
 
     @State private var step: Step = .intro
+    /// films ou séries : un test ne mélange jamais les deux
+    @State private var kind: MediaKind = .film
+    /// titres de ce genre d'œuvre jamais montrés à ce profil, des plus connus aux moins connus
     @State private var pool: [MediaItem] = []
+    @State private var moodPool: [MediaItem] = []
+    /// réponses des tests précédents : le nouveau test s'y ajoute
+    @State private var base: TasteAnswers?
+    @State private var recsOwned = true
     @State private var log: [Answer] = []
     @State private var current: MediaItem?
     @State private var duel: (TasteAxis, MediaItem, MediaItem)?
@@ -38,9 +47,20 @@ struct TasteTestView: View {
     @FocusState private var focus: String?
 
     private var me: Profile { ps.profile(pid) ?? ps.me }
-    private var cardsDone: Int { log.filter { if case .card = $0 { return true }; return false }.count }
+    private var cardsShown: Int { log.filter { if case .card = $0 { return true }; return false }.count }
+    private var cardsKnown: Int { log.filter { if case let .card(_, v) = $0 { return v != .unseen }; return false }.count }
     private var duelsDone: Int { log.filter { if case .duel = $0 { return true }; return false }.count }
-    private var answered: Int { log.count }
+    private var answered: Int {
+        switch step {
+        case .intro: return 0
+        case .card: return min(TasteTestView.cardsTotal - 1, cardsKnown)
+        case .duel: return TasteTestView.cardsTotal + duelsDone
+        case .mood: return total - 2
+        case .never: return total - 1
+        case .result: return total
+        }
+    }
+    private var noun: String { kind == .film ? "films" : "séries" }
 
     var body: some View {
         ZStack {
@@ -107,30 +127,40 @@ struct TasteTestView: View {
         VStack(spacing: 0) {
             ProfileAvatar(p: me, size: 144).padding(.top, 150)
             Text("Apprenons tes goûts, \(me.name)").font(P.font(64, .bold)).padding(.top, 40)
-            Text("Une minute, une dizaine de grands classiques du cinéma et des séries que presque tout le monde a vus : prisme saura quoi te proposer dès ce soir. Tu pourras le refaire dans Réglages › Profils.")
+            Text(introText)
                 .font(P.font(28)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).frame(width: 1140).padding(.top, 22)
             HStack(spacing: 24) {
-                introCard("rectangle.on.rectangle", "\(TasteTestView.cardsTotal) titres", "J'aime, pas pour moi, pas vu : la suite s'adapte à tes réponses")
-                introCard("scalemass", "\(TasteTestView.duelsTotal) duels", "Celui-ci ou celui-là ? Pour l'ambiance et le rythme")
+                introCard("rectangle.on.rectangle", "\(TasteTestView.cardsTotal) titres connus", "J'aime, pas pour moi, pas vu : la suite s'adapte à tes réponses")
+                introCard("scalemass", "\(TasteTestView.duelsTotal) duels", "Film contre film, ou série contre série, jamais mélangés")
                 introCard("sparkles", "Ambiances", "Trois affiches, trois mots : ce qui te ressemble")
                 introCard("nosign", "Jamais de…", "Ce que tu ne veux jamais voir proposé")
             }
             .padding(.top, 50)
             HStack(spacing: 16) {
-                Button { start() } label: { Text(loading ? "Préparation…" : "Commencer").font(P.font(30, .bold)).padding(.horizontal, 38).frame(height: 76) }
-                    .buttonStyle(TastePrimaryStyle()).focused($focus, equals: "start").disabled(loading || pool.count < 4)
+                startButton(.film, "Test films", id: "start").buttonStyle(TastePrimaryStyle())
+                startButton(.series, "Test séries", id: "start-s").buttonStyle(TastePrimaryStyle())
                 Button(action: close) { Text("Plus tard").font(P.font(28, .semibold)).padding(.horizontal, 34).frame(height: 72) }
                     .buttonStyle(ChipGlassStyle())
             }
             .padding(.top, 38)
-            if !loading && pool.count < 4 {
-                Text("Pas encore assez de fiches (TMDB) dans ton catalogue pour le test : reviens quand le téléchargement des fiches aura avancé.")
-                    .font(P.font(23)).foregroundStyle(P.gold).padding(.top, 18)
-            }
             Spacer()
         }
         .frame(maxWidth: .infinity)
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = "start" } }
+    }
+
+    private var introText: String {
+        let n = base.map { $0.runs ?? 1 } ?? 0
+        let start = "De grands succès et des classiques que beaucoup de monde a vus. "
+        if n == 0 { return start + "Trois minutes suffisent, et tu peux recommencer : chaque test montre de nouveaux titres et précise tes goûts." }
+        return start + "Tu as déjà fait \(n) test\(n > 1 ? "s" : "") : celui-ci montre de nouveaux titres, et tes réponses s'ajoutent aux précédentes."
+    }
+
+    private func startButton(_ k: MediaKind, _ t: String, id: String) -> some View {
+        Button { start(k) } label: {
+            Label(loading ? "Préparation…" : t, systemImage: k == .film ? "film" : "tv").font(P.font(30, .bold)).padding(.horizontal, 38).frame(height: 76)
+        }
+        .focused($focus, equals: id).disabled(loading).accessibilityIdentifier("gouts-" + id)
     }
 
     private func introCard(_ icon: String, _ t: String, _ s: String) -> some View {
@@ -153,6 +183,7 @@ struct TasteTestView: View {
             VStack(spacing: 0) {
                 if let it = current {
                     tasteCard(it, w: 470, h: 650).padding(.top, 30)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(tag(it)).accessibilityIdentifier("gout-carte")
                     Text(it.fiche?.overview ?? "").font(P.font(23)).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
                         .multilineTextAlignment(.center).frame(width: 960).padding(.top, 18)
                     Spacer(minLength: 10)
@@ -185,6 +216,8 @@ struct TasteTestView: View {
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1.5))
     }
 
+    private func tag(_ it: MediaItem) -> String { (it.kind == .film ? "Film" : "Série") + " : " + it.displayTitle + " (\(it.year))" }
+
     private func tasteCard(_ it: MediaItem, w: CGFloat, h: CGFloat) -> some View {
         ZStack(alignment: .bottomLeading) {
             Poster(url: it.posterURL, title: it.displayTitle, maxPixel: 700).frame(width: w, height: h)
@@ -213,8 +246,10 @@ struct TasteTestView: View {
             if let d = duel {
                 HStack(alignment: .center, spacing: 40) {
                     Button { answerDuel(0) } label: { tasteCard(d.1, w: 440, h: 600) }.buttonStyle(DuelStyle()).focused($focus, equals: "d0")
+                        .accessibilityLabel(tag(d.1)).accessibilityIdentifier("gout-d0")
                     Text("ou").font(P.font(40, .bold)).foregroundStyle(.white.opacity(0.5))
                     Button { answerDuel(1) } label: { tasteCard(d.2, w: 440, h: 600) }.buttonStyle(DuelStyle()).focused($focus, equals: "d1")
+                        .accessibilityLabel(tag(d.2)).accessibilityIdentifier("gout-d1")
                 }
                 .padding(.top, 30)
                 .focusSection()
@@ -251,7 +286,7 @@ struct TasteTestView: View {
     }
 
     private func moodTile(_ m: TasteMood) -> some View {
-        let L = Array(pool.filter { it in let g = Genres.canon(it.fiche?.genres ?? ""); return g.first.map { m.genres.contains($0) } ?? false && !it.posterURL.isEmpty }.prefix(3))
+        let L = Array(moodPool.filter { it in let g = Genres.canon(it.fiche?.genres ?? ""); return g.first.map { m.genres.contains($0) } ?? false && !it.posterURL.isEmpty }.prefix(3))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 ForEach(L) { it in Poster(url: it.posterURL, title: it.displayTitle, maxPixel: 300).frame(width: 140, height: 200).clipShape(RoundedRectangle(cornerRadius: 14)) }
@@ -325,7 +360,7 @@ struct TasteTestView: View {
                 if model.topGenres.isEmpty { Text("Pas encore assez de réponses pour dégager des préférences.").font(P.font(24)).foregroundStyle(.white.opacity(0.7)) }
                 FlowChips(items: traits).padding(.top, 10)
                 Spacer(minLength: 10)
-                Text("Ce n'est qu'un départ : ce que tu regardes vraiment compte de plus en plus. Refaire le test ou tout oublier : Réglages › Profils › \(me.name) › Mes goûts.")
+                Text(resultText)
                     .font(P.font(21)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(36).frame(width: 720, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
@@ -333,7 +368,7 @@ struct TasteTestView: View {
             .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1.5))
 
             VStack(alignment: .leading, spacing: 18) {
-                Text("POUR TOI, DÈS CE SOIR · \(recs.count) TITRES DE TON CATALOGUE").font(P.font(20, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
+                Text(recsOwned ? "POUR TOI, DÈS CE SOIR · \(recs.count) TITRES DE TON CATALOGUE" : "ÇA DEVRAIT TE PLAIRE").font(P.font(20, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(250), spacing: 34), count: 3), alignment: .leading, spacing: 26) {
                     ForEach(recs, id: \.0.id) { r in
                         VStack(alignment: .leading, spacing: 8) {
@@ -351,7 +386,7 @@ struct TasteTestView: View {
                 HStack(spacing: 18) {
                     Button(action: close) { Text("Terminer").font(P.font(28, .bold)).padding(.horizontal, 40).frame(height: 72) }
                         .buttonStyle(TastePrimaryStyle()).focused($focus, equals: "done")
-                    Button { restart() } label: { Text("Refaire le test").font(P.font(26, .semibold)).padding(.horizontal, 30).frame(height: 68) }
+                    Button { restart() } label: { Text("Faire un autre test").font(P.font(26, .semibold)).padding(.horizontal, 30).frame(height: 68) }
                         .buttonStyle(ChipGlassStyle())
                 }
                 .focusSection()
@@ -359,6 +394,11 @@ struct TasteTestView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.top, 40)
+    }
+
+    private var resultText: String {
+        let n = base.map { $0.runs ?? 1 } ?? 0
+        return "\(n + 1) test\(n > 0 ? "s" : "") fait\(n > 0 ? "s" : ""). Un autre test montrera d'autres titres et précisera tes goûts. Ce que tu regardes vraiment compte aussi de plus en plus. Tout oublier : Réglages › Profils › \(me.name)."
     }
 
     /// Les traits lisibles : axes nets, version, « jamais ».
@@ -375,67 +415,90 @@ struct TasteTestView: View {
     // MARK: déroulé
 
     private func loadPool() async {
-        let pids = store.active.map(\.id)
-        // 1.7 : les grands classiques du simulateur (connus de presque tout le monde, toutes époques et tous genres),
-        // et non plus les titres les mieux notés du catalogue (surtout des sorties récentes, souvent jamais vues)
-        let classics = await TasteClassics.load(pids: pids).filter { $0.allowedForProfile }
-        if classics.count >= 12 {
-            pool = classics
-        } else {
-            // sans TMDB (pas de clé, pas de réseau) : les titres les plus connus du catalogue, comme avant
-            let f = await MediaStore.ficheList(.film, pids: pids, cond: "f.vote>=6.3 AND f.poster!=''", order: "f.vote DESC", limit: 400)
-            let s = await MediaStore.ficheList(.series, pids: pids, cond: "f.vote>=6.8 AND f.poster!=''", order: "f.vote DESC", limit: 120)
-            pool = classics + (f + s).filter { it in !classics.contains { $0.workKey == it.workKey } }
-        }
-        if let a = TasteStore.shared.answers(pid) { never = Set(a.never); kindPref = a.kindPref; weeknight = a.weeknight; moods = Set(a.moods) }
+        // la banque se lit hors de l'écran (1 300 titres)
+        _ = await Task.detached { (TasteBank.films.count, TasteBank.series.count) }.value
+        base = TasteStore.shared.answers(pid)
+        if let a = base { never = Set(a.never); kindPref = a.kindPref; weeknight = a.weeknight; moods = Set(a.moods) }
         lang = me.lang
         loading = false
-        // « Commencer » était désactivé pendant la préparation : la sélection y revient quand il devient utilisable
+        // les boutons étaient désactivés pendant la préparation : la sélection y revient quand ils deviennent utilisables
         if step == .intro { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focus = "start" } }
     }
 
-    private func start() {
-        log = []
+    /// Titres jamais montrés à ce profil (ni jugés dans un ancien test), adaptés à sa limite d'âge.
+    private func fresh(_ k: MediaKind) -> [MediaItem] {
+        let limit = me.limit, kids = me.kids
+        let shown = Set(TasteShown.list(pid)), judged = base?.judged ?? [:]
+        return TasteBank.all(k).filter { it in
+            guard !shown.contains(TasteShown.id(it)), judged[it.workKey] == nil else { return false }
+            if kids {
+                let g = TasteTestView.genres(it)
+                guard g.contains("Animation") || g.contains("Familial") else { return false }
+            }
+            // profil limité : un titre sans classification connue n'est pas montré
+            guard let limit else { return true }
+            guard let c = Int(it.fiche?.cert ?? "") else { return false }
+            return c <= limit
+        }
+    }
+
+    private func start(_ k: MediaKind) {
+        kind = k; log = []; current = nil; duel = nil
+        var L = fresh(k)
+        if L.count < TasteTestView.cardsMax + 2 * TasteTestView.duelsTotal { TasteShown.recycle(k, pid); L = fresh(k) }
+        pool = L
+        // affiches des ambiances : prises parmi les moins connus, pour ne pas dévoiler un titre des questions
+        moodPool = Array(L.suffix(L.count / 2)).shuffled()
         step = .card
         nextCard()
     }
 
-    private func restart() { moods = []; never = []; step = .intro; DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = "start" } }
+    private func restart() {
+        base = TasteStore.shared.answers(pid)
+        log = []; step = .intro
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = "start" }
+    }
 
-    private var shownKeys: Set<String> {
-        var s = Set<String>()
+    /// Œuvres et sagas déjà passées dans ce test.
+    private var usedItems: [MediaItem] {
+        var s: [MediaItem] = []
         for a in log {
             switch a {
-            case let .card(it, _): s.insert(it.workKey)
-            case let .duel(_, x, y, _): s.insert(x.workKey); s.insert(y.workKey)
+            case let .card(it, _): s.append(it)
+            case let .duel(_, x, y, _): s += [x, y]
             default: break
             }
         }
-        if let c = current { s.insert(c.workKey) }
         return s
     }
+    private func available() -> [MediaItem] {
+        let used = usedItems
+        let ids = Set(used.map(\.id)), sagas = Set(used.compactMap { $0.fiche?.coll }.filter { $0 > 0 })
+        return pool.filter { !ids.contains($0.id) && !sagas.contains($0.fiche?.coll ?? 0) }
+    }
+    private static func genres(_ it: MediaItem) -> [String] { Genres.canon(it.fiche?.genres ?? "") }
+    private static func french(_ it: MediaItem) -> Bool { (it.fiche?.country ?? "").split(separator: ",").contains("FR") }
 
-    /// Carte suivante : le genre le moins exploré d'abord (les « pas vu » ne comptent pas), le titre le mieux noté de ce genre ;
-    /// une série de temps en temps ; après deux « pas vu » de suite, un titre parmi les plus connus.
+    /// Carte suivante, tirée au hasard parmi les plus connus jamais montrés : le genre le moins exploré d'abord (les « pas vu »
+    /// ne comptent pas), un titre français et un classique régulièrement ; après deux « pas vu » de suite, un très grand succès.
     private func nextCard() {
-        let shown = shownKeys.subtracting(current.map { [$0.workKey] } ?? [])
-        var counted: [String: Int] = [:]
-        for a in log { if case let .card(it, v) = a, v != .unseen, let g = Genres.canon(it.fiche?.genres ?? "").first { counted[g, default: 0] += 1 } }
-        let lastTwoUnseen = log.suffix(2).allSatisfy { if case .card(_, .unseen) = $0 { return true }; return false } && log.count >= 2
-        let wantSeries = cardsDone == 3 || cardsDone == 6
-        let cands = pool.filter { !shown.contains($0.workKey) && ($0.kind == .series) == wantSeries }
-        let base = cands.isEmpty ? pool.filter { !shown.contains($0.workKey) } : cands
-        let order = ["Comédie", "Drame", "Action", "Science-Fiction", "Thriller", "Animation", "Romance", "Horreur", "Crime", "Aventure", "Fantastique", "Familial", "Histoire", "Mystère"]
-        var pick: MediaItem?
-        if lastTwoUnseen { pick = base.max { ($0.fiche?.vote ?? 0) < ($1.fiche?.vote ?? 0) } }
-        if pick == nil {
-            let genres = order.filter { g in base.contains { Genres.canon($0.fiche?.genres ?? "").first == g } }
-            if let g = genres.min(by: { (counted[$0] ?? 0) < (counted[$1] ?? 0) }) {
-                pick = base.filter { Genres.canon($0.fiche?.genres ?? "").first == g }.max { ($0.fiche?.vote ?? 0) < ($1.fiche?.vote ?? 0) }
-            }
+        let left = available()
+        guard !left.isEmpty else { startDuels(); return }
+        let lastTwoUnseen = log.count >= 2 && log.suffix(2).allSatisfy { if case .card(_, .unseen) = $0 { return true }; return false }
+        var cands = Array(left.prefix(lastTwoUnseen ? 20 : 130))
+        if !lastTwoUnseen {
+            let slot = cardsShown % 4
+            let some = slot == 1 ? cands.filter { TasteTestView.french($0) } : slot == 3 ? cands.filter { $0.year < 2000 } : []
+            if !some.isEmpty { cands = some }
+            var counted: [String: Int] = [:]
+            for a in log { if case let .card(it, v) = a, v != .unseen { for g in TasteTestView.genres(it).prefix(2) { counted[g, default: 0] += 1 } } }
+            let score: (MediaItem) -> Int = { it in TasteTestView.genres(it).prefix(2).map { counted[$0] ?? 0 }.reduce(0, +) }
+            let low = cands.map(score).min() ?? 0
+            cands = cands.filter { score($0) == low }
         }
-        current = pick ?? base.first
-        if current == nil { startDuels(); return }
+        guard let it = cands.randomElement() else { startDuels(); return }
+        current = it
+        TasteShown.add([it], pid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focus = "like" }
     }
 
@@ -443,39 +506,46 @@ struct TasteTestView: View {
         guard let it = current else { return }
         log.append(.card(it, v))
         current = nil
-        if cardsDone >= TasteTestView.cardsTotal { startDuels() } else { nextCard() }
+        if cardsKnown >= TasteTestView.cardsTotal || cardsShown >= TasteTestView.cardsMax { startDuels() } else { nextCard() }
     }
 
     private func startDuels() { step = .duel; nextDuel() }
 
-    /// Duel suivant : l'axe le moins connu, un titre de chaque côté (les mieux notés, d'un même genre si possible).
+    private static func side(_ ax: TasteAxis, _ it: MediaItem) -> Double {
+        ax.value(genres: genres(it), year: it.fiche?.year ?? it.year, runtime: it.fiche?.runtime ?? 0, country: it.fiche?.country ?? "")
+    }
+
+    /// Duel suivant : l'axe le moins posé, un titre connu de chaque côté, toujours deux films ou deux séries.
     private func nextDuel() {
-        let shown = shownKeys
-        let done = Set(log.compactMap { a -> String? in if case let .duel(ax, _, _, _) = a { return ax.rawValue }; return nil })
-        for ax in TasteAxis.allCases where !done.contains(ax.rawValue) {
-            func val(_ it: MediaItem) -> Double {
-                ax.value(genres: Genres.canon(it.fiche?.genres ?? ""), year: it.fiche?.year ?? it.year, runtime: it.fiche?.runtime ?? 0, country: it.fiche?.country ?? "")
-            }
-            let A = pool.filter { !shown.contains($0.workKey) && val($0) < 0 }.sorted { ($0.fiche?.vote ?? 0) > ($1.fiche?.vote ?? 0) }
-            let B = pool.filter { !shown.contains($0.workKey) && val($0) > 0 }.sorted { ($0.fiche?.vote ?? 0) > ($1.fiche?.vote ?? 0) }
-            guard let a = A.first, !B.isEmpty else { continue }
-            let ga = Set(Genres.canon(a.fiche?.genres ?? ""))
-            let b = B.first { !ga.isDisjoint(with: Genres.canon($0.fiche?.genres ?? "")) } ?? B[0]
+        let left = available()
+        var asked: [TasteAxis: Int] = [:]
+        for a in log { if case let .duel(ax, _, _, _) = a { asked[ax, default: 0] += 1 } }
+        let axes = TasteAxis.allCases.shuffled().sorted { (asked[$0] ?? 0) < (asked[$1] ?? 0) }
+        for ax in axes {
+            let A = left.filter { TasteTestView.side(ax, $0) < 0 }.prefix(60), B = left.filter { TasteTestView.side(ax, $0) > 0 }.prefix(60)
+            guard let a = A.randomElement(), !B.isEmpty else { continue }
+            let ga = Set(TasteTestView.genres(a)), saga = a.fiche?.coll ?? 0
+            let other = B.filter { saga == 0 || $0.fiche?.coll != saga }
+            let near = other.filter { !ga.isDisjoint(with: TasteTestView.genres($0)) }
+            guard let b = near.randomElement() ?? other.randomElement() else { continue }
             // côté au hasard : le premier n'est pas toujours le même pôle
             duel = Bool.random() ? (ax, a, b) : (ax, b, a)
+            TasteShown.add([a, b], pid)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focus = "d0" }
             return
         }
-        duel = nil
-        step = .mood
+        toMoods()
+    }
+
+    private func toMoods() {
+        duel = nil; step = .mood
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = "m:" + TasteMood.all[0].id }
     }
 
     private func answerDuel(_ c: Int) {
         guard let d = duel else { return }
         log.append(.duel(d.0, d.1, d.2, c))
-        if duelsDone >= TasteTestView.duelsTotal { duel = nil; step = .mood; DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = "m:" + TasteMood.all[0].id } }
-        else { nextDuel() }
+        if duelsDone >= TasteTestView.duelsTotal { toMoods() } else { nextDuel() }
     }
 
     private func answerMoods() {
@@ -488,6 +558,7 @@ struct TasteTestView: View {
     private func back() {
         switch step {
         case .intro: close()
+        case .card where log.isEmpty: step = .intro; current = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = "start" }
         case .result: step = .never; log.removeAll { if case .never = $0 { return true }; return false }
         default:
             guard let last = log.popLast() else { step = .intro; current = nil; return }
@@ -500,10 +571,23 @@ struct TasteTestView: View {
         }
     }
 
+    /// Titres de tes fournisseurs parmi lesquels choisir « pour toi, dès ce soir » : les connus d'abord, puis les mieux notés.
+    private func owned() async -> [MediaItem] {
+        let pids = store.active.map(\.id)
+        let ids = TasteBank.all(kind).map(\.sid).joined(separator: ",")
+        let known = await MediaStore.ficheList(kind, pids: pids, cond: "f.tmdb IN (\(ids)) AND f.poster!=''", order: "f.vote DESC", limit: 300)
+        let best = await MediaStore.ficheList(kind, pids: pids, cond: "f.vote>=6.5 AND f.poster!=''", order: "f.vote DESC", limit: 200)
+        var had = Set<String>()
+        return (known + best).filter { had.insert($0.workKey).inserted }
+    }
+
     /// Fin : enregistre les réponses du profil, applique la version préférée, calcule les 6 titres pour ce soir.
     private func finish() async {
         log.append(.never)
-        var a = TasteAnswers()
+        // les réponses s'ajoutent à celles des tests précédents (relues au début du test : revenir en arrière ne compte pas deux fois)
+        var a = base ?? TasteAnswers()
+        let before = base == nil ? 0 : (base?.runs ?? 1)
+        var axisVals: [String: [Double]] = [:]
         for x in log {
             switch x {
             case let .card(it, v) where v != .unseen:
@@ -512,7 +596,7 @@ struct TasteTestView: View {
             case let .duel(ax, p, q, c) where c >= 0:
                 let w = c == 0 ? p : q
                 let v = ax.value(genres: Genres.canon(w.fiche?.genres ?? ""), year: w.fiche?.year ?? w.year, runtime: w.fiche?.runtime ?? 0, country: w.fiche?.country ?? "")
-                a.axes[ax.rawValue] = max(-1, min(1, (a.axes[ax.rawValue] ?? 0) + v * 0.8))
+                axisVals[ax.rawValue, default: []].append(v * 0.9)
                 // le titre choisi compte comme un « j'aime » léger (simulateur)
                 if a.judged[w.workKey] == nil, let f = w.fiche {
                     a.judged[w.workKey] = 1
@@ -522,14 +606,23 @@ struct TasteTestView: View {
             default: break
             }
         }
-        a.never = Array(never); a.kindPref = kindPref; a.weeknight = weeknight; a.at = Date(); a.count = log.count
+        for (k, L) in axisVals {
+            let now = L.reduce(0, +) / Double(L.count), n = Double(min(4, before))
+            a.axes[k] = a.axes[k].map { ($0 * n + now) / (n + 1) } ?? now
+        }
+        a.never = Array(never); a.kindPref = kindPref; a.weeknight = weeknight; a.at = Date(); a.count = (base?.count ?? 0) + log.count
+        a.runs = before + 1
+        if kind == .film { a.runsFilm = (a.runsFilm ?? 0) + 1 } else { a.runsSeries = (a.runsSeries ?? 0) + 1 }
         TasteStore.shared.save(a, for: pid)
         if var p = ps.profile(pid), p.lang != lang { p.lang = lang; ps.update(p) }
         model = await TasteStore.shared.model(pid)
         // 6 titres : jamais vus, pas jugés, hors « jamais », les plus proches, deux au plus par genre principal
         let seen = Set(WatchStore.entries(for: pid).values.map(\.item))
         var perGenre: [String: Int] = [:], out: [(MediaItem, Int, String)] = []
-        let scored = pool.filter { !seen.contains($0.id) && a.judged[$0.workKey] == nil }
+        let mine = await owned()
+        recsOwned = mine.count >= 6
+        let source = recsOwned ? mine : pool.filter { it in !usedItems.contains { $0.id == it.id } }
+        let scored = source.filter { !seen.contains($0.id) && a.judged[$0.workKey] == nil }
             .compactMap { it -> (MediaItem, Int)? in guard let f = it.fiche, let s = model.fit(f, kind: it.kind), s > 50 else { return nil }; return (it, s) }
             .sorted { $0.1 > $1.1 }
         for (it, s) in scored where out.count < 6 {

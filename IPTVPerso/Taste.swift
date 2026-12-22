@@ -43,6 +43,10 @@ struct TasteAnswers: Codable {
     var weeknight = "any"
     var at = Date()
     var count = 0
+    /// nombre de tests faits (les réponses s'ajoutent d'un test à l'autre) ; nil = réponses d'avant, un seul test
+    var runs: Int?
+    var runsFilm: Int?
+    var runsSeries: Int?
 
     struct JudgedInfo: Codable { var genres: [String]; var kw: [Int]; var dir: String; var cast: [String]; var title: String }
 }
@@ -222,9 +226,11 @@ final class TasteStore: ObservableObject {
         }
         if let a {
             m.hasTest = true
+            // plusieurs tests : les réponses précisent les goûts sans écraser ce qui est vraiment regardé
+            let judgedW = testW * min(1, (24 / Double(max(1, a.judged.count))).squareRoot())
             for (k, v) in a.judged {
                 guard let info = a.judgedInfo[k] else { continue }
-                add(info.genres, info.kw, info.dir, info.cast, (v > 0 ? 1.6 : -1.2) * testW)
+                add(info.genres, info.kw, info.dir, info.cast, (v > 0 ? 1.6 : -1.2) * judgedW)
                 if v > 0 { m.liked.append((k, info.title, info.genres)) }
             }
             for mood in TasteMood.all where a.moods.contains(mood.id) { for g in mood.genres { m.genre[g, default: 0] += 1.0 * testW } }

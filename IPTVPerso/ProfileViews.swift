@@ -174,7 +174,7 @@ struct ProfileDetail: View {
         // « Mes goûts » (simulateur : genres aimés · jamais : … ; sinon « pas encore appris · faire le test »)
         let ta = TasteStore.shared.answers(p.id)
         action("pgout", "Mes goûts", tasteSummary(ta),
-               "Un test court (titres connus, duels, ambiances, « jamais de… ») ; ensuite, ce que ce profil regarde compte de plus en plus. OK pour faire ou refaire le test.") {
+               "Un test films ou un test séries, avec de nouveaux titres à chaque fois : plus tu en fais, mieux prisme connaît tes goûts. Ce que ce profil regarde compte aussi. OK pour faire un test.") {
             ProfileUI.shared.taste = p.id
         }
         if ta != nil {
