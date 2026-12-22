@@ -13,6 +13,8 @@ final class PhoneRemote: ObservableObject {
     @Published private(set) var failed: String?
     @Published private(set) var used = false
     private var listener: NWListener?
+    private var startedAt = Date.distantPast
+    private var round = 0
     private let queue = DispatchQueue(label: "prisme.remote")
     private static let port: NWEndpoint.Port = 8130
 
@@ -31,10 +33,18 @@ final class PhoneRemote: ObservableObject {
     /// nouveau code : les iPhone qui avaient l'ancienne page n'ont plus accès
     func renew() { UserDefaults.standard.removeObject(forKey: Self.tokenKey); stop(); start() }
     /// au lancement et au retour dans prisme (l'Apple TV coupe la page quand prisme est en arrière-plan)
-    func resume() { if on || Debug.arg("prisme.debug.remoteToken") != nil { stop(); start() } }
+    func resume() { if on || Debug.arg("prisme.debug.remoteToken") != nil {
+        // lancement : deux appels de suite, la page vient d'être ouverte
+        if listener != nil, Date().timeIntervalSince(startedAt) < 3 { return }
+        stop(); start()
+    } }
 
-    private func start(fixed: Bool = true) {
+    /// Toujours la même adresse (page gardée sur l'iPhone) : si l'ancienne page finit de se fermer, on réessaie avant d'en prendre une autre.
+    private func start(attempt: Int = 0) {
         guard listener == nil else { return }
+        let fixed = attempt < 8
+        startedAt = Date(); round += 1
+        let mine = round
         guard let ip = PhonePairing.wifiAddress() ?? (Debug.demoServer != nil ? "127.0.0.1" : nil) else { failed = "L'Apple TV n'est pas connectée au réseau de la maison."; return }
         let p = NWParameters.tcp
         p.allowLocalEndpointReuse = true
@@ -46,8 +56,10 @@ final class PhoneRemote: ObservableObject {
                 switch st {
                 case .ready: self.failed = nil; if let n = l.port?.rawValue { self.address = "http://\(ip):\(n)/\(self.token)" }
                 case .failed:
-                    self.stop()
-                    if fixed { self.start(fixed: false) } else { self.failed = "Page iPhone indisponible." }
+                    self.listener = nil; self.address = nil; l.cancel()
+                    guard fixed else { self.failed = "Page iPhone indisponible."; return }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    if self.round == mine { self.start(attempt: attempt + 1) }
                 default: break
                 }
             }
@@ -55,7 +67,7 @@ final class PhoneRemote: ObservableObject {
         listener = l
         l.start(queue: queue)
     }
-    func stop() { listener?.cancel(); listener = nil; address = nil }
+    func stop() { round += 1; listener?.cancel(); listener = nil; address = nil }
 
     nonisolated private func receive(_ c: NWConnection, _ buffer: Data) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, err in

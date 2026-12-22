@@ -145,7 +145,7 @@ extension Visite {
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "maj", "-prisme.debug.pi", "127.0.0.1:8099"], wait: 16)
         shot("MA1-trouvee"); XCTAssertTrue(state().contains("Nouvelle version"), state())
         press(.right); shot("MA2-bouton"); XCTAssertTrue(focused().contains("Mettre à jour maintenant"), focused())
-        press(.select); Thread.sleep(forTimeInterval: 4); shot("MA3-en-cours"); XCTAssertTrue(state().contains("en cours"), state())
+        press(.select); Thread.sleep(forTimeInterval: 2); let during = state(); shot("MA3-en-cours"); XCTAssertTrue(during.contains("en cours"), during)
         XCTAssertFalse(focused().contains("(rien)"), "sélection gardée pendant l'installation")
         Thread.sleep(forTimeInterval: 14); shot("MA4-finie"); XCTAssertTrue(state().contains("terminée"), state())
         press(.down); press(.select); Thread.sleep(forTimeInterval: 1); shot("MA5-adresse"); press(.down, 4); shot("MA6-bas")

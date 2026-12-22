@@ -52,6 +52,7 @@ extension Visite {
         // iPhone : page, recherche, ouverture sur la télé ; sans le code, rien
         let B = "http://127.0.0.1:8130/"
         relaunch(["-prisme.debug.tab", "films", "-prisme.debug.remoteToken", "essai"], wait: 18)
+        for _ in 0..<10 where http(B + "autre/").0 == 0 { Thread.sleep(forTimeInterval: 1) }
         XCTAssertEqual(http(B + "autre/r?q=dune").0, 404); XCTAssertTrue(http(B + "essai").1.contains("prisme sur la télé"))
         let r = http(B + "essai/r?q=interstellar"); attach("iphone-resultats", r.1); XCTAssertTrue(r.1.contains("Interstellar"))
         _ = http(B + "essai/a", "do=open&id=film%3Ademo%3A1016"); Thread.sleep(forTimeInterval: 6); shot("J1-fiche"); XCTAssertTrue(app.staticTexts["Interstellar"].exists || focused().contains("Lecture"), focused())
