@@ -119,4 +119,18 @@ extension Visite {
             press(.down, 3); shot("BA7-\(n)-plus-bas")
         }
     }
+
+    /// Réglages › Mise à jour de prisme, avec un faux Raspberry Pi : nouvelle version trouvée, installation suivie, fin ; puis Pi absent.
+    func miseAJour() {
+        func state() -> String { let e = app.descendants(matching: .any)["pi-etat"]; return e.waitForExistence(timeout: 8) ? e.label : "(absent)" }
+        relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "maj", "-prisme.debug.pi", "127.0.0.1:8099"], wait: 16)
+        shot("MA1-trouvee"); XCTAssertTrue(state().contains("Nouvelle version"), state())
+        press(.right); shot("MA2-bouton"); XCTAssertTrue(focused().contains("Mettre à jour maintenant"), focused())
+        press(.select); Thread.sleep(forTimeInterval: 4); shot("MA3-en-cours"); XCTAssertTrue(state().contains("en cours"), state())
+        XCTAssertFalse(focused().contains("(rien)"), "sélection gardée pendant l'installation")
+        Thread.sleep(forTimeInterval: 14); shot("MA4-finie"); XCTAssertTrue(state().contains("terminée"), state())
+        press(.down); press(.select); Thread.sleep(forTimeInterval: 1); shot("MA5-adresse"); press(.down, 4); shot("MA6-bas")
+        relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "maj", "-prisme.debug.pi", "127.0.0.1:9"], wait: 40)
+        shot("MA7-sans-pi"); XCTAssertTrue(state().contains("introuvable") || state().contains("Recherche"), state())
+    }
 }

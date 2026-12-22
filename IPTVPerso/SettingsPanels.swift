@@ -386,7 +386,7 @@ struct DataPanel: View {
         // les lignes sont regroupées : la fenêtre « Restaurer cette sauvegarde ? » et le suivi des codes s'appliquent
         // au panneau entier (posés sur la dernière ligne seule, la fenêtre ne s'ouvrait pas sur la TV)
         VStack(alignment: .leading, spacing: 26) {
-        PrefHeader(title: "Sauvegarde et mises à jour")
+        PrefHeader(title: "Sauvegarde")
         Text("iCloud demande un compte Apple développeur payant : avec ton installation par Apparition, prisme passe par ton Wi-Fi.").font(P.font(20)).foregroundStyle(P.faint)
         // sauvegarde arrivée (iPhone ou autre Apple TV) : confirmation dans le panneau, sélection posée sur « Restaurer »
         // (la fenêtre d'alerte système ne s'ouvrait pas depuis ce panneau sur tvOS)
@@ -443,7 +443,7 @@ struct DataPanel: View {
         PrefInfo(title: "Application", value: "prisme " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?") + ") pour Apple TV")
         PrefInfo(title: "Identifiant", value: Bundle.main.bundleIdentifier ?? "?")
         PrefInfo(title: "Validité de l'installation", value: DeviceInfo.installValidity)
-        PrefInfo(title: "Mises à jour", value: "installées par le Raspberry Pi (Apple TV App Manager) ou avec Apparition : tes données restent")
+        PrefInfo(title: "Mises à jour", value: "Réglages › Mise à jour de prisme (Raspberry Pi) ou Apparition : tes données restent")
         PrefInfo(title: "Code source", value: "github.com/goyste0406/prisme-firetv (branche appletv)")
         PrefGroup(title: "Appareil")
         PrefInfo(title: DeviceInfo.model, value: "tvOS " + UIDevice.current.systemVersion + " · " + DeviceInfo.ram)

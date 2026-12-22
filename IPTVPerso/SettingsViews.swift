@@ -81,7 +81,7 @@ struct ProvidersSettingsView: View {
         // les 9 rubriques du simulateur (1.7.1)
         ("prof", "person", "Profils"), ("prov", "rectangle.stack", "Fournisseurs"), ("lang", "captions.bubble", "Langues et sous-titres"),
         ("play", "play.rectangle", "Lecture et image"), ("live", "tv", "TV en direct"), ("epg", "list.bullet.rectangle", "Guide TV"),
-        ("homes", "house", "Accueils et notes"), ("par", "lock", "Contrôle parental"), ("data", "icloud.and.arrow.up", "Sauvegarde et mises à jour"),
+        ("homes", "house", "Accueils et notes"), ("par", "lock", "Contrôle parental"), ("data", "icloud.and.arrow.up", "Sauvegarde"), ("maj", "arrow.down.circle", "Mise à jour de prisme"),
     ]
 
     /// Contrôle parental : réglages verrouillés par le code (demandé à chaque entrée dans les Réglages)
@@ -205,6 +205,7 @@ struct ProvidersSettingsView: View {
         case "epg": EPGPanel()
         case "homes", "tmdb": HomesPanel()
         case "par": ParentalPanel()
+        case "maj": UpdatePanel()
         case "data", "store", "about": DataPanel()
         case "prof": ProfilesPanel()
         default: providersPanel

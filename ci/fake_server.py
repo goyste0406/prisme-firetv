@@ -73,6 +73,7 @@ FILMS = [
     ("12.12 : The Day", 2023, 141, 7.8, ["Histoire", "Drame"], None, 5),
     ("Concrete Utopia", 2023, 130, 7.1, ["Drame", "Thriller"], None, 9),
 ]
+PI = {"n": 0, "fini": False}
 KW = {"Wonder Woman": [(229266, "dc extended universe (dceu)"), (9715, "superhero")], "Aquaman": [(229266, "dc extended universe (dceu)"), (9715, "superhero")],
       "Spider-Man : No Way Home": [(180547, "marvel cinematic universe (mcu)"), (9715, "superhero"), (179430, "aftercreditsstinger")], "Spider-Man : Far From Home": [(180547, "marvel cinematic universe (mcu)"), (9715, "superhero")],
       "Spider-Man : Homecoming": [(180547, "marvel cinematic universe (mcu)"), (9715, "superhero")], "Wonder": [(818, "based on novel or book")],
@@ -645,6 +646,13 @@ class H(http.server.BaseHTTPRequestHandler):
                     if ahead > 0: time.sleep(ahead)
         except (BrokenPipeError, ConnectionResetError): pass
 
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/mettre-a-jour" and self.headers.get("X-Prisme") == "1":
+            PI["n"] = 4; PI["fini"] = False
+            return self.send(202, {"service": "prisme-maj", "etape": "preparation", "message": "Demande reçue par le Raspberry Pi."})
+        self.send(404, {})
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
         if p.endswith("/player_api.php"):
@@ -673,6 +681,13 @@ class H(http.server.BaseHTTPRequestHandler):
             if "tvShow" in (q.get("media") or [""]) and term == "breaking bad" and country == "fr":
                 res = [{"kind": "tv-episode", "collectionName": "Breaking Bad, Saison 1", "releaseDate": "2008-01-20T08:00:00Z", "previewUrl": APPLE_PREVIEW}]
             return self.send(200, {"resultCount": len(res), "results": res})
+        # faux Raspberry Pi (« prisme · mises à jour ») : 3 réponses « installation », puis terminé
+        if p == "/etat":
+            n = PI["n"]
+            if n > 0: PI["n"] = n - 1
+            st = "installation" if n > 1 else ("fini" if n == 1 or PI["fini"] else "repos")
+            if n == 1: PI["fini"] = True
+            return self.send(200, {"service": "prisme-maj", "etape": st, "message": "Signature puis envoi à l'Apple TV." if st == "installation" else "", "publiee": {"version": "1.9", "build": 999, "date": ""}})
         if p == "/itunes/wikidata":
             joker = 1000 + [f[0] for f in FILMS].index("Joker")
             hit = f'"{joker}"' in (q.get("query") or [""])[0]

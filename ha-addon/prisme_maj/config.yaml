@@ -1,0 +1,23 @@
+name: "prisme · mises à jour"
+slug: "prisme_maj"
+description: "Le bouton « Mettre à jour » de prisme (Apple TV) : installe la nouvelle version avec Apple TV App Manager"
+version: "1.0.0"
+url: "https://github.com/goyste0406/prisme-firetv"
+arch: [aarch64, amd64]
+startup: application
+boot: auto
+init: false
+# réseau de la machine : Apple TV App Manager n'écoute que sur 127.0.0.1
+host_network: true
+homeassistant_api: false
+hassio_api: false
+webui: "http://[HOST]:8127/"
+watchdog: "http://[HOST]:8127/etat"
+options:
+  mcp_token: ""
+  mcp_port: 5533
+  mise_a_jour_la_nuit: false
+schema:
+  mcp_token: "password"
+  mcp_port: port
+  mise_a_jour_la_nuit: bool

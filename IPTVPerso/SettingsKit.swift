@@ -215,10 +215,11 @@ enum PrefCatalog {
         ("homes", "Rangées masquées", "accueil, rangée, rétablir"),
         ("par", "Contrôle parental", "code, verrouiller, limite d'âge, enfant"),
         ("data", "Sauvegarde", "iPhone, autre Apple TV, restaurer, cache, version, appareil"),
+        ("maj", "Mise à jour de prisme", "mettre à jour, nouvelle version, Raspberry Pi, installation, validité"),
     ]
     static func catName(_ id: String) -> String {
         ["prof": "Profils", "prov": "Fournisseurs", "lang": "Langues et sous-titres", "play": "Lecture et image", "live": "TV en direct",
-         "epg": "Guide TV", "homes": "Accueils et notes", "par": "Contrôle parental", "data": "Sauvegarde et mises à jour"][id] ?? id
+         "epg": "Guide TV", "homes": "Accueils et notes", "par": "Contrôle parental", "data": "Sauvegarde", "maj": "Mise à jour de prisme"][id] ?? id
     }
 }
 

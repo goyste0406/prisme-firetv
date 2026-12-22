@@ -1,31 +1,52 @@
-# prisme renouvelé tout seul par le Raspberry Pi 5
+# prisme et la domotique sur le même Raspberry Pi 5
 
-Avec un Apple ID gratuit, une appli installée hors App Store s'arrête au bout de 7 jours. Le Raspberry Pi, allumé en
-permanence, refait la signature à temps et installe aussi les nouvelles versions publiées ici. Rien à faire chaque semaine.
+Avec un Apple ID gratuit, une appli installée hors App Store s'arrête au bout de 7 jours. Le Raspberry Pi, allumé en permanence,
+refait la signature à temps, et installe la nouvelle version de prisme quand on appuie sur **Réglages › Mise à jour de prisme**.
+Le même Pi garde la domotique (Home Assistant et l'écran Echo Hub).
 
-Outil : l'application Home Assistant **Apple TV App Manager**
-([MrAlexJRoberts/ha-atvloadly](https://github.com/MrAlexJRoberts/ha-atvloadly)), qui embarque
-[atvloadly](https://github.com/bitxeno/atvloadly). Outil non officiel. Prérequis : Home Assistant OS installé sur le Pi.
+> État au 22/12/2026 : essayé avec le vrai logiciel d'installation (sans Apple TV) et avec un faux Pi dans le simulateur Apple TV.
+> **Pas encore essayé sur le Pi ni sur l'Apple TV.**
 
-> État au 22/12/2026 : méthode vérifiée dans le code des deux projets (identifiant, choix du fichier, mises à jour),
-> **pas encore essayée sur le Pi ni sur l'Apple TV**.
+## Qui fait quoi sur le Pi (Home Assistant OS)
+
+| Application Home Assistant | Rôle | Port | Vient de |
+|---|---|---|---|
+| Echo Hub Profondeur | écran de la maison, photos des pièces | 8099 | dépôt privé `echo-hub-depth` |
+| Apple TV App Manager | signe et installe sur l'Apple TV, renouvelle chaque semaine | 18099 et 5533, fermés au Wi-Fi | `MrAlexJRoberts/ha-atvloadly` |
+| prisme · mises à jour | reçoit l'ordre du bouton de l'Apple TV | 8127 | ce dépôt, `ha-addon/prisme_maj` |
+
+Chacune tourne dans son propre conteneur : mettre à jour, redémarrer ou arrêter prisme ne touche pas la domotique, et inversement.
 
 ## Installation (une seule fois)
 
-1. **Avant tout** : dans prisme, Réglages › Sauvegarde et mises à jour, enregistrer une sauvegarde sur l'iPhone.
-2. Home Assistant : Paramètres › Applications › boutique › ⋮ › Dépôts, ajouter
-   `https://github.com/MrAlexJRoberts/ha-atvloadly`, installer **Apple TV App Manager**, activer **Watchdog**, démarrer,
-   ouvrir l'interface web.
-3. Apple TV : Réglages › Télécommandes et appareils › App et appareils de télécommande, laisser l'écran ouvert. Dans l'interface web,
+1. **Avant tout** : dans prisme, Réglages › Sauvegarde, enregistrer une sauvegarde sur l'iPhone et noter son code.
+2. Home Assistant : Paramètres › Applications › boutique › ⋮ › Dépôts, ajouter les deux adresses :
+   - `https://github.com/MrAlexJRoberts/ha-atvloadly`
+   - `https://github.com/goyste0406/prisme-firetv#appletv`
+3. Installer **Apple TV App Manager**. Dans sa configuration : `mcp_enabled` activé et un `mcp_token` d'au moins 24 lettres et chiffres.
+   Activer **Watchdog**, démarrer, ouvrir l'interface web.
+4. Apple TV : Réglages › Télécommandes et appareils › App et appareils de télécommande, laisser l'écran ouvert. Dans l'interface web,
    « Ajouter un appareil », choisir l'Apple TV, « Démarrer l'appairage », saisir le code affiché.
-4. « Comptes » : se connecter avec **le même compte Apple que celui utilisé par Apparition**. L'identifiant signé reste alors
-   `com.steven.iptvperso.5Q7T95F5D3` : prisme est mis à jour sur place et garde ses données. Un autre compte installerait
+5. « Comptes » : se connecter avec **le même compte Apple que celui utilisé par Apparition**. L'identifiant signé reste alors
+   `com.steven.iptvperso.5Q7T95F5D3` : prisme est mise à jour sur place et garde ses données. Un autre compte installerait
    une deuxième appli, vide.
-5. Installer : onglet **Source** › `goyste0406/prisme-firetv` › cocher **Inclure les pré-versions** › Récupérer › choisir
-   **prisme-AppleTV.ipa** (pas « sans-TopShelf ») › cocher **Installer les mises à jour automatiquement** › Installer.
-6. « Réglages » › Renouvellement automatique des apps : activé, mode Personnalisé, **3 jours** d'avance, plage horaire
+6. Installer prisme une première fois : onglet **Source** › `goyste0406/prisme-firetv` › cocher **Inclure les pré-versions** ›
+   Récupérer › **prisme-AppleTV.ipa** (pas « sans-TopShelf ») › Installer. Ne pas cocher les mises à jour automatiques : le bouton
+   de prisme les remplace.
+7. « Réglages » › Renouvellement automatique des apps : activé, mode Personnalisé, **3 jours** d'avance, plage horaire
    `0,30 1-3 * * *` (de 1 h à 3 h 30 : terminé avant la sauvegarde de Home Assistant, vers 4 h 45).
-7. Ne plus renouveler prisme avec Apparition.
+8. Installer **prisme · mises à jour** : même `mcp_token`, Watchdog activé, démarrer. `http://homeassistant.local:8127/` doit
+   afficher « Prêt ✓ ».
+9. Sur l'Apple TV : Réglages › Mise à jour de prisme. Ne plus renouveler prisme avec Apparition.
+
+## Le bouton « Mettre à jour maintenant »
+
+prisme cherche le Pi (`homeassistant.local`, ou l'adresse saisie), affiche la nouvelle version et envoie l'ordre. Le Pi télécharge,
+signe et envoie ; l'Apple TV ferme prisme au moment de la remplacer. Il reste à la rouvrir : une appli ne peut pas se rouvrir seule.
+
+- Le Pi reprend le compte et l'Apple TV de l'installation existante ; au moindre doute il s'arrête et l'explique sur la télé.
+- Il n'installe que la version publiée dans la release `appletv-latest`, quelle que soit la demande reçue.
+- Pour installer aussi la nuit sans rien demander : option `mise_a_jour_la_nuit`.
 
 ## À savoir
 
@@ -37,10 +58,8 @@ Outil : l'application Home Assistant **Apple TV App Manager**
 - Une nouvelle version de tvOS peut demander un nouvel appairage, ou attendre une mise à jour de l'outil : couper les mises à
   jour automatiques de tvOS.
 - Les sauvegardes de Home Assistant contiennent la session du compte Apple : à garder privées.
-- **Tout ce qui est publié dans la release `appletv-latest` est installé la nuit suivante sur l'Apple TV.** Seule la branche
-  `appletv` publie ; une compilation d'une autre branche garde son IPA dans l'exécution GitHub (« ipa-essai »).
 
 ## Secours
 
-Si le Pi est en panne : prisme marche encore jusqu'à la fin des 7 jours, puis Apparition le réinstalle comme avant, avec le même
-compte. La date limite se lit dans prisme : Réglages › Sauvegarde et mises à jour › Validité de l'installation.
+Si le Pi est en panne : prisme marche encore jusqu'à la fin des 7 jours, puis Apparition la réinstalle comme avant, avec le même
+compte. La date limite se lit dans prisme : Réglages › Mise à jour de prisme › Validité de l'installation.

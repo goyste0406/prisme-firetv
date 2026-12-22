@@ -83,6 +83,7 @@ final class Visite: XCTestCase {
         Thread.sleep(forTimeInterval: 45)
         // visite partielle (lancement manuel avec « seulement = lecteur ») : uniquement le lecteur
         if ProcessInfo.processInfo.environment["ONLY"] == "lecteur" { lecteur(); lecteurTV(); return }
+        if ProcessInfo.processInfo.environment["ONLY"] == "maj" { miseAJour(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "audit1" { auditNavigation(1); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "audit2" { auditNavigation(2); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "ba" { bandesAnnonces(); return }

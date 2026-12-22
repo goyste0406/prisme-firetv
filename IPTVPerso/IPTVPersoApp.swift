@@ -195,6 +195,7 @@ struct MainTabView: View {
             }
         }
         .task {
+            PiUpdate.welcome()
             // lot 6 : première rangée du Top Shelf une fois le catalogue lu (test : tout de suite, avec l'aperçu)
             if let l = Debug.link, let u = URL(string: l) { try? await Task.sleep(nanoseconds: 2_000_000_000); openLink(u) }
             if Debug.shelf {
