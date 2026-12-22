@@ -19,6 +19,16 @@ Chacune tourne dans son propre conteneur : mettre à jour, redémarrer ou arrêt
 
 ## Installation (une seule fois)
 
+Les étapes 2, 3 et 8 sont faites par un script, à lancer dans l'application « Terminal & SSH » de Home Assistant. Il crée le mot de
+passe partagé sans l'afficher, garde les réglages existants et ne touche à aucune autre application :
+
+```
+curl -fsSL https://raw.githubusercontent.com/goyste0406/prisme-firetv/appletv/ha-addon/installer.sh | bash
+```
+
+Restent à la main l'appairage de l'Apple TV, la connexion du compte Apple et la première installation (étapes 1, 4, 5, 6, 7).
+
+
 1. **Avant tout** : dans prisme, Réglages › Sauvegarde, enregistrer une sauvegarde sur l'iPhone et noter son code.
 2. Home Assistant : Paramètres › Applications › boutique › ⋮ › Dépôts, ajouter les deux adresses :
    - `https://github.com/MrAlexJRoberts/ha-atvloadly`
