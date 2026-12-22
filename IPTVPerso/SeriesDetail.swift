@@ -197,10 +197,10 @@ struct SeriesDetailView: View {
                 }.buttonStyle(FicheButtonStyle(square: true))
                 // 253 : J'aime / Je n'aime pas (comptent dans les goûts du profil, comme pour les films)
                 RateButtons(item: item)
-                Button { if versions.count > 1 { pickVersion = true } else { launchMsg = "Une seule version chez ton fournisseur" } } label: {
+                Button { if versions.count > 1 { pickVersion = true } else { launchMsg = "Une seule source chez tes fournisseurs" } } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(versionShort(cur)).font(P.font(32, .heavy))
-                        Text("\(max(1, versions.count)) VERSION\(versions.count > 1 ? "S ▾" : "")").font(P.font(19, .bold)).tracking(1).opacity(0.6)
+                        Text("\(max(1, versions.count)) SOURCE\(versions.count > 1 ? "S ▾" : "")").font(P.font(19, .bold)).tracking(1).opacity(0.6)
                     }
                 }.buttonStyle(FicheButtonStyle())
                 if let t = trailer {

@@ -218,8 +218,7 @@ struct SearchView: View {
     }
 
     private static func unique(_ L: [MediaItem]) -> [MediaItem] {
-        var seen = Set<String>()
-        return L.filter { seen.insert($0.workKey).inserted }
+        L.uniqueWorks()
     }
 
     private func nothing(_ F: [MediaItem], _ S: [MediaItem], _ NL: [MediaItem]) -> Bool {

@@ -39,11 +39,13 @@ struct CatalogImporter {
         let mode = provider.langMode
         let keep = Set(provider.langKeep ?? [])
         var toCheck: [String: String] = [:]          // « vod:12 » → type
-        var catNames: [String: String] = [:]
+        var catList: [String: [(id: String, name: String)]] = [:]      // toutes les catégories, dans l'ordre du fournisseur
         for (i, (type, action)) in [("live", "get_live_categories"), ("vod", "get_vod_categories"), ("series", "get_series_categories")].enumerated() {
             progress(0.04 + Double(i) * 0.02, "Catégories…")
             let arr = (try? await json(action)) as? [[String: Any]] ?? []
             var rows: [[Any?]] = []
+            catList[type] = arr.map { (id: str($0["category_id"]), name: str($0["category_name"])) }
+            let langs = mode == .all ? [:] : CatLang.all(catList[type]!.map { (id: $0.id, name: $0.name, samples: []) }, kind: type)
             for (pos, c) in arr.enumerated() {
                 let cid = str(c["category_id"]), name = str(c["category_name"])
                 if AdultFilter.group(name) { blocked.insert(type + ":" + cid); continue }
@@ -52,9 +54,9 @@ struct CatalogImporter {
                 rows.append([pid, type, cid, name, pos])
                 if type == "live" { liveCats[cid] = name }
                 if mode != .all, !keep.contains(type + ":" + cid), !blocked.contains(type + ":" + cid) {
-                    let g = CatLang.of(name, samples: [], kind: type).g
-                    if g == .xx || g == .adult { blocked.insert(type + ":" + cid) }
-                    else if g == .chk { toCheck[type + ":" + cid] = type; catNames[type + ":" + cid] = name }
+                    let l = langs[cid] ?? CatLang(g: .chk, why: "")
+                    if l.g == .xx || l.g == .adult { blocked.insert(type + ":" + cid) }
+                    else if !l.sure { toCheck[type + ":" + cid] = type }
                 }
             }
             await db.read { db in
@@ -76,12 +78,12 @@ struct CatalogImporter {
             guard toCheck[k] != nil, (samples[k]?.count ?? 0) < 60 else { return }
             samples[k, default: []].append(name)
         }
-        // catégories « à vérifier » : gardées si au moins la moitié des titres lus sont français (simulateur)
+        // catégories sans marque de langue nette : décidées avec leurs titres (même règle que l'écran « Catégories »)
         func rejected(_ type: String) -> [String] {
-            toCheck.filter { $0.value == type }.keys.filter { k in
-                let S = samples[k] ?? []
-                guard !S.isEmpty else { return false }        // rien d'écarté faute de données
-                return S.filter { CatLang.frTitle($0, kind: type) }.count * 100 / S.count < 50
+            let langs = CatLang.all((catList[type] ?? []).map { (id: $0.id, name: $0.name, samples: samples[type + ":" + $0.id] ?? []) }, kind: type)
+            return toCheck.filter { $0.value == type }.keys.filter { k in
+                guard !(samples[k] ?? []).isEmpty else { return false }        // rien d'écarté faute de données
+                return langs[String(k.dropFirst(type.count + 1))]?.proposed == false
             }.map { String($0.dropFirst(type.count + 1)) }
         }
         progress(0.12, "Chaînes de TV…")

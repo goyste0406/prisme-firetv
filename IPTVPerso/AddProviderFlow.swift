@@ -454,11 +454,11 @@ struct AddProviderFlow: View {
                     Text("\(keptN(catTab)) catégories gardées sur \(cats.filter { $0.type == catTab }.count) · \(Fmt.n(tot(catTab))) \(AddProviderFlow.TN[catTab]!.1) au total").font(P.font(26)).foregroundStyle(.white.opacity(0.72))
                 }
                 .padding(34).frame(maxWidth: .infinity, alignment: .leading).pvGlass(38)
-                Text("Comment prisme trie : un repère FR, VF, VFF, VFQ, VOSTFR ou TRUEFRENCH dans le nom, un nom écrit en français, sinon les titres de la catégorie. « AFRICA » ou « FRIENDS » ne passent pas pour du français.")
+                Text("Comment prisme trie : un repère FR, VF, VFF, VFQ, VOSTFR ou TRUEFRENCH dans le nom, un nom écrit en français, un pays francophone, sinon les titres de la catégorie. « AFRICA » ou « FRIENDS » ne passent pas pour du français.")
                     .font(P.font(26)).foregroundStyle(.white.opacity(0.72)).lineSpacing(6)
                 Button("Valider") { sub = false; focusSoon("c-live") }.buttonStyle(PVButtonStyle(primary: true))
                 Button("Revenir au choix de prisme") {
-                    for i in cats.indices { cats[i].on = cats[i].lang.g != .adult && cats[i].lang.proposed(cats[i].name) }
+                    for i in cats.indices { cats[i].on = cats[i].lang.g != .adult && cats[i].lang.proposed }
                 }
                 .buttonStyle(PVButtonStyle())
             }
@@ -467,7 +467,7 @@ struct AddProviderFlow: View {
     }
 
     @ViewBuilder private var catList: some View {
-        let groups: [(CatLang.Group, String, String)] = [(.fr, "Françaises", "reconnues à leur nom"), (.fo, "Francophones", "Belgique, Québec, Suisse, Afrique : à ton choix"),
+        let groups: [(CatLang.Group, String, String)] = [(.fr, "Françaises", "reconnues à leur nom"), (.fo, "Francophones", "Belgique, Québec, Suisse, Afrique… : choisies aussi"),
                                                         (.chk, "À vérifier", "pas de langue dans le nom : prisme a regardé les titres"), (.xx, "Autres langues", "ignorées, tu peux en ajouter une")]
         let C = cats.indices.filter { cats[$0].type == catTab }
         if C.isEmpty { Text("Rien reçu de ce fournisseur pour \(AddProviderFlow.TN[catTab]!.0.lowercased()).").font(P.font(28)).foregroundStyle(.white.opacity(0.72)).padding(30) }

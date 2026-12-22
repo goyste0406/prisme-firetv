@@ -146,7 +146,7 @@ actor SearchIndex {
     private var ficheBusy = false
     private var lastFiche = Date.distantPast
 
-    private typealias Row = (kind: MediaKind, pid: String, sid: String, name: String, year: Int, rating: Double)
+    private typealias Row = (kind: MediaKind, pid: String, sid: String, name: String, year: Int, rating: Double, row: Int)
 
     /// Prépare la liste des titres pour les fournisseurs, le catalogue et les fiches donnés.
     /// 1. Index rapide (sans expressions régulières, ~1 s pour 60 000 titres) : on peut chercher tout de suite.
@@ -210,7 +210,7 @@ actor SearchIndex {
         return await Database.shared.read { db in
             var out: [Row] = []
             for (k, t) in [(MediaKind.film, "vod"), (.series, "series")] {
-                db.query("SELECT pid,sid,name,year,rating FROM \(t) WHERE pid IN \(ph)", pids) { r in out.append((k, r.str(0), r.str(1), r.str(2), r.int(3), r.double(4))) }
+                db.query("SELECT pid,sid,name,year,rating,rowid FROM \(t) WHERE pid IN \(ph)", pids) { r in out.append((k, r.str(0), r.str(1), r.str(2), r.int(3), r.double(4), r.int(5))) }
             }
             return out
         }
@@ -248,6 +248,7 @@ actor SearchIndex {
                 while i < e { p[i] = TitleTools.clean(rows[i].name, year: rows[i].year); i += 1 }
             }
         }
+        WorkIndex.fill(zip(rows, cl).map { ($0.kind, $1.work, $0.row) })
         var byKey: [String: Int] = [:], list: [Entry] = []
         list.reserveCapacity(n / 2)
         for (r, c) in zip(rows, cl) {
@@ -446,5 +447,27 @@ enum SearchRecent {
         let n = SearchText.norm(q)
         UserDefaults.standard.set(Array(([q] + list.filter { SearchText.norm($0) != n }).prefix(6)), forKey: key)
         DataCount.write("recherche [\(ProfileStore.shared.me.id)] : retenue « \(q) »")
+    }
+}
+
+/// Où se trouvent toutes les copies d'un titre dans la base (numéros de ligne), d'après son nom nettoyé.
+/// Rempli avec l'index de recherche. Peut dater d'avant une mise à jour du catalogue : les lignes trouvées sont toujours
+/// revérifiées par nom, et le filtre SQL les complète.
+enum WorkIndex {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var map: [Int: [Int32]] = [:]
+    private static func hash(_ k: MediaKind, _ w: String) -> Int { var h = Hasher(); h.combine(k.rawValue); h.combine(w); return h.finalize() }
+
+    static func fill(_ rows: [(MediaKind, String, Int)]) {
+        var m: [Int: [Int32]] = [:]
+        m.reserveCapacity(rows.count / 2)
+        for (k, w, r) in rows { if let r = Int32(exactly: r) { m[hash(k, w), default: []].append(r) } }
+        // un titre en un seul exemplaire est retrouvé par le filtre SQL : inutile de le garder en mémoire
+        m = m.filter { $0.value.count > 1 }
+        lock.lock(); map = m; lock.unlock()
+    }
+    static func rows(_ k: MediaKind, _ works: Set<String>) -> [Int32] {
+        lock.lock(); defer { lock.unlock() }
+        return works.flatMap { map[hash(k, $0)] ?? [] }
     }
 }

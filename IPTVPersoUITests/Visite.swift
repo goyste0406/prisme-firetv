@@ -1229,11 +1229,11 @@ final class Visite: XCTestCase {
         // E. fenêtre des sources : Mission: Impossible (25 sources), puis Lupin (série, 2 versions)
         relaunch(["-prisme.debug.open", "film:demo:1027"], wait: 24)
         shot("E01-fiche-mi")
-        if rightUntil("VERSION", prefix: "E02") || rightUntil("version", prefix: "E02b") { press(.select); w(1.5); shot("E03-sources"); press(.down, 5); shot("E04-sources-bas"); press(.down, 6); shot("E05-sources-bas2"); back(); shot("E06-retour") }
+        if rightUntil("SOURCE", prefix: "E02") || rightUntil("version", prefix: "E02b") { press(.select); w(1.5); shot("E03-sources"); press(.down, 5); shot("E04-sources-bas"); press(.down, 6); shot("E05-sources-bas2"); back(); shot("E06-retour") }
         relaunch(["-prisme.debug.open", "series:demo:2001"], wait: 24)
         shot("E10-fiche-lupin")
         press(.down); shot("E11-bas")
-        if rightUntil("VERSION", prefix: "E12") || rightUntil("version", prefix: "E12b") { press(.select); w(1.5); shot("E13-sources-lupin"); press(.down); press(.select); w(3); shot("E14-version-choisie") }
+        if rightUntil("SOURCE", prefix: "E12") || rightUntil("version", prefix: "E12b") { press(.select); w(1.5); shot("E13-sources-lupin"); press(.down); press(.select); w(3); shot("E14-version-choisie") }
         else { attach("E12", "bouton version non atteint : " + focused()) }
         // F. bande-annonce YouTube : QR code (série sans bande-annonce Apple)
         attach("F00", app.buttons["trailer-qr-button"].exists ? "bouton QR présent" : "(bouton QR absent)")

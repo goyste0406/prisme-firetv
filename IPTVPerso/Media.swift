@@ -63,9 +63,15 @@ extension MediaItem {
 extension Array where Element == MediaItem {
     /// Sans doublon d'œuvre (garde le premier), en retirant éventuellement le titre de la fiche ouverte.
     func uniqueWorks(excluding: MediaItem? = nil) -> [MediaItem] {
-        var seen = Set<String>()
-        if let e = excluding { seen.insert(e.workKey); seen.insert(e.clean.key) }
-        return filter { seen.insert($0.workKey).inserted && (excluding == nil || $0.clean.key != excluding!.clean.key) }
+        var set = WorkSet(), out: [MediaItem] = [], at: [Int: Int] = [:]
+        if let e = excluding { set.insert(e) }
+        for m in self {
+            let (g, new) = set.insert(m)
+            if new { at[g] = out.count; out.append(m) }
+            // la copie gardée n'a pas encore sa fiche : elle prend celle de l'autre copie (affiche, titre, note)
+            else if let i = at[g], out[i].fiche == nil, let f = m.fiche { out[i].fiche = f }
+        }
+        return out
     }
 }
 
@@ -84,7 +90,56 @@ struct CleanTitle {
     let title: String
     let year: Int
     let tags: [String]     // VF, MULTI, VOSTFR, 4K, 1080p…
-    var key: String { TitleTools.fold(title) + "|" + String(year) }
+    let key: String        // titre simplifié et année : rangement des fiches
+    let work: String       // titre réduit à l'essentiel (« Spider-Man », « Rocky IV ») : regroupement des copies
+    init(title: String, year: Int, tags: [String]) {
+        let f = TitleTools.fold(title)
+        self.title = title; self.year = year; self.tags = tags
+        key = f + "|" + String(year); work = TitleTools.work(folded: f)
+    }
+}
+
+/// Copies d'une même œuvre : une seule affiche, toutes les sources dans la fiche.
+/// Même identifiant TMDB, ou même titre avec une année compatible (absente, ou à un an près : les fournisseurs se
+/// trompent souvent d'une année). Deux films de même titre et d'années différentes (« Dune » 1984 et 2021) restent séparés.
+struct WorkSet {
+    private struct Group { var year: Int; var tmdb: Int }
+    private var groups: [Group] = [], byTmdb: [Int: Int] = [:], byTitle: [String: [Int]] = [:]
+
+    static func tmdb(_ m: MediaItem) -> Int {
+        if let t = m.fiche?.tmdb, t > 0 { return t }
+        return max(0, Int(m.tmdb.trimmingCharacters(in: .whitespaces)) ?? 0)
+    }
+    static func year(_ m: MediaItem) -> Int { m.clean.year > 0 ? m.clean.year : (m.fiche?.year ?? 0) }
+
+    /// Mêmes titres : est-ce la même œuvre ?
+    static func same(_ y1: Int, _ t1: Int, _ y2: Int, _ t2: Int) -> Bool {
+        if t1 > 0 && t1 == t2 { return true }
+        if y1 > 0 && y1 == y2 { return true }                 // identifiant faux chez un fournisseur : l'année tranche
+        if t1 > 0 && t2 > 0 { return false }
+        return y1 == 0 || y2 == 0 || abs(y1 - y2) <= 1
+    }
+
+    /// Range un titre : numéro de son œuvre, et vrai si c'est la première copie rencontrée.
+    @discardableResult
+    mutating func insert(_ m: MediaItem) -> (group: Int, new: Bool) {
+        let t = WorkSet.tmdb(m), y = WorkSet.year(m)
+        var names = [m.kind.rawValue + "|" + m.clean.work]
+        if let f = m.fiche, !f.title.isEmpty {
+            let n = m.kind.rawValue + "|" + TitleTools.work(folded: TitleTools.fold(f.title))
+            if n != names[0] { names.append(n) }
+        }
+        var g = t > 0 ? byTmdb[t * 2 + (m.kind == .film ? 0 : 1)] : nil
+        if g == nil { for n in names { if let x = (byTitle[n] ?? []).first(where: { WorkSet.same(groups[$0].year, groups[$0].tmdb, y, t) }) { g = x; break } } }
+        let new = g == nil, i = g ?? groups.count
+        if new { groups.append(Group(year: y, tmdb: t)) } else {
+            if groups[i].year == 0 { groups[i].year = y }
+            if groups[i].tmdb == 0 { groups[i].tmdb = t }
+        }
+        if t > 0 { byTmdb[t * 2 + (m.kind == .film ? 0 : 1)] = i }
+        for n in names where !(byTitle[n] ?? []).contains(i) { byTitle[n, default: []].append(i) }
+        return (i, new)
+    }
 }
 
 /// Titres des fournisseurs (« FR| Dune (2021) 4K MULTI ») → titre propre + étiquettes.
@@ -151,6 +206,25 @@ enum TitleTools {
         return t.replacingOccurrences(of: #"[^\p{L}\p{M}\p{N}]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 
+    /// Titre réduit à l'essentiel : « Spider-Man » = « Spiderman », « Rocky IV » = « Rocky 4 », « Tom & Jerry » = « Tom et Jerry »,
+    /// « Kill Bill Vol. 2 » = « Kill Bill 2 ».
+    private static let romans = ["ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"]
+    private static let partWords: Set<String> = ["partie", "part", "volume", "vol", "chapitre", "chapter", "episode"]
+    static func work(folded: String) -> String {
+        let w = folded.split(separator: " ").map(String.init)
+        guard w.count > 1 else { return folded }
+        var out = "", digit = false
+        for (i, x) in w.enumerated() {
+            if x == "et" || x == "and" { continue }
+            let n = i > 0 ? romans[x] ?? x : x
+            let isNum = n.allSatisfy(\.isNumber)
+            if partWords.contains(x), i > 0, i + 1 < w.count, romans[w[i + 1]] != nil || w[i + 1] == "i" || w[i + 1].allSatisfy(\.isNumber) { continue }
+            if isNum && digit { out += "-" }       // « 7 partie 1 » n'est pas « 71 »
+            out += n; digit = isNum
+        }
+        return out.isEmpty ? folded : out
+    }
+
     /// Filtre SQL des noms qui peuvent être le même titre : « Le Parrain » trouve aussi « Parrain, Le » et « Le.Parrain.1972 ».
     /// (LIKE ne confond pas « É » et « é » : toute lettre accentuée y est libre)
     static func like(_ title: String) -> String {
@@ -174,17 +248,19 @@ enum MediaStore {
                   ext: r.str(6), rating: r.double(7), added: r.int(8), tmdb: r.str(9), plot: r.str(10))
     }
 
+    /// une œuvre = son identifiant TMDB (plusieurs copies peuvent avoir chacune leur fiche)
+    private static let oneWork = "CASE WHEN f.tmdb>0 THEN CAST(f.tmdb AS TEXT) ELSE f.ckey END"
     private static func inList(_ pids: [String]) -> String { "(" + pids.map { _ in "?" }.joined(separator: ",") + ")" }
 
     /// Une rangée, sans doublons (même titre chez plusieurs fournisseurs ou en plusieurs qualités = une seule affiche).
     static func list(_ k: MediaKind, pids: [String], where cond: String = "1", args: [Any?] = [], order: String, limit: Int) async -> [MediaItem] {
         guard !pids.isEmpty else { return [] }
-        let sql = "SELECT \(cols(k)) FROM \(table(k)) WHERE pid IN \(inList(pids)) AND \(cond) ORDER BY \(order) LIMIT \(limit * 3)"
+        let sql = "SELECT \(cols(k)) FROM \(table(k)) WHERE pid IN \(inList(pids)) AND \(cond) ORDER BY \(order) LIMIT \(limit * 6)"
         return await Database.shared.read { db in
             var out: [MediaItem] = [], seen = Set<String>()
             db.query(sql, pids + args) { r in
                 let it = row(k, r)
-                if seen.insert(it.clean.key).inserted { out.append(it) }
+                if out.count < limit * 2, seen.insert(it.clean.key).inserted { out.append(it) }
             }
             return Array(Array(out.prefix(limit * 2)).withFiches().uniqueWorks().prefix(limit))
         }
@@ -219,7 +295,7 @@ enum MediaStore {
     static func ficheCount(_ k: MediaKind, pids: [String], cond: String, args: [Any?] = []) async -> Int {
         guard !pids.isEmpty else { return 0 }
         let t = table(k)
-        let sql = "SELECT COUNT(DISTINCT f.ckey) FROM fiche f JOIN \(t) m ON m.pid=f.pid AND m.sid=f.sid WHERE f.kind=? AND (\(cond)) AND \(MediaItem.ageSQL) AND m.pid IN \(inList(pids))"
+        let sql = "SELECT COUNT(DISTINCT \(oneWork)) FROM fiche f JOIN \(t) m ON m.pid=f.pid AND m.sid=f.sid WHERE f.kind=? AND (\(cond)) AND \(MediaItem.ageSQL) AND m.pid IN \(inList(pids))"
         let all: [Any?] = [k.rawValue] + args + pids.map { $0 as Any? }
         return await Database.shared.read { db in
             var n = 0
@@ -231,7 +307,7 @@ enum MediaStore {
     /// Nombre de titres par genre, en une seule lecture (mêmes règles que ficheCount : titres distincts, limite d'âge).
     static func genreCounts(_ k: MediaKind, pids: [String], genres G: [String]) async -> [String: Int] {
         guard !pids.isEmpty else { return [:] }
-        let sql = "SELECT f.ckey, f.genres FROM fiche f JOIN \(table(k)) m ON m.pid=f.pid AND m.sid=f.sid WHERE f.kind=? AND f.genres!='' AND \(MediaItem.ageSQL) AND m.pid IN \(inList(pids))"
+        let sql = "SELECT \(oneWork), f.genres FROM fiche f JOIN \(table(k)) m ON m.pid=f.pid AND m.sid=f.sid WHERE f.kind=? AND f.genres!='' AND \(MediaItem.ageSQL) AND m.pid IN \(inList(pids))"
         return await Database.shared.read { db in
             var sets: [String: Set<String>] = [:]
             db.query(sql, [k.rawValue] + pids.map { $0 as Any? }) { r in
@@ -331,7 +407,7 @@ enum MediaStore {
     /// Sagas (collections TMDB) dont au moins 2 films sont chez tes fournisseurs.
     static func sagas(pids: [String]) async -> [SagaInfo] {
         guard !pids.isEmpty else { return [] }
-        let sql = "SELECT f.coll, MAX(f.collname), COUNT(DISTINCT f.ckey) AS n FROM fiche f JOIN vod m ON m.pid=f.pid AND m.sid=f.sid WHERE f.kind='film' AND f.coll>0 AND m.pid IN \(inList(pids)) GROUP BY f.coll HAVING n>=2 ORDER BY n DESC LIMIT 60"
+        let sql = "SELECT f.coll, MAX(f.collname), COUNT(DISTINCT \(oneWork)) AS n FROM fiche f JOIN vod m ON m.pid=f.pid AND m.sid=f.sid WHERE f.kind='film' AND f.coll>0 AND m.pid IN \(inList(pids)) GROUP BY f.coll HAVING n>=2 ORDER BY n DESC LIMIT 60"
         return await Database.shared.read { db in
             var out: [SagaInfo] = []
             db.query(sql, pids.map { $0 as Any? }) { r in out.append(SagaInfo(id: r.int(0), name: r.str(1), count: r.int(2))) }
@@ -481,18 +557,19 @@ enum MediaStore {
         }
     }
 
-    static func page(_ k: MediaKind, cat: Cat, offset: Int, limit: Int) async -> [MediaItem] {
+    /// Titres d'une catégorie, une affiche par œuvre. `read` : lignes lues chez le fournisseur (départ de la page suivante).
+    static func page(_ k: MediaKind, cat: Cat, offset: Int, limit: Int) async -> (items: [MediaItem], read: Int) {
         await Database.shared.read { db in
             var out: [MediaItem] = []
             db.query("SELECT \(cols(k)) FROM \(table(k)) WHERE pid=? AND cid=? ORDER BY added DESC LIMIT ? OFFSET ?", [cat.pid, cat.cid, limit, offset]) { r in out.append(row(k, r)) }
-            return out.withFiches()
+            return (out.withFiches().uniqueWorks(), out.count)
         }
     }
 
     /// Images possibles pour la tuile d'une catégorie : parmi ses derniers titres, ceux qui ont une fiche, les plus récents
     /// et les mieux notés d'abord (une seule petite requête, faite quand la tuile apparaît).
     static func covers(_ k: MediaKind, cat: Cat) async -> [MediaItem] {
-        let list = await page(k, cat: cat, offset: 0, limit: 24)
+        let list = await page(k, cat: cat, offset: 0, limit: 24).items
         return coverCandidates(list)
     }
     static func genreCovers(_ k: MediaKind, pids: [String], genre: String) async -> [MediaItem] {
@@ -537,10 +614,21 @@ enum MediaStore {
         guard !pids.isEmpty else { return [it] }
         let like = TitleTools.like(c.title)
         // même œuvre sous un autre nom (titre français / anglais) : même identifiant TMDB (fiche ou fournisseur)
-        let tm = it.workKey.hasPrefix("t") ? String(it.workKey.dropFirst()) : ""
+        let id = WorkSet.tmdb(it), tm = id > 0 ? String(id) : ""
+        // copies au nom identique une fois nettoyé : index de tout le catalogue (préparé pour la recherche), sinon filtre SQL
+        var works: Set<String> = [c.work]
+        if let f = it.fiche?.title, !f.isEmpty { works.insert(TitleTools.work(folded: TitleTools.fold(f))) }
+        let rows = WorkIndex.rows(it.kind, works)
+        let likes = Set([like] + (it.fiche.map { [TitleTools.like($0.title)] } ?? []))
         let found = await Database.shared.read { db -> [MediaItem] in
             var out: [MediaItem] = [], ids = Set<String>()
-            db.query("SELECT \(cols(it.kind)) FROM \(table(it.kind)) WHERE pid IN \(inList(pids)) AND name LIKE ? LIMIT 200", pids + [like]) { r in let m = row(it.kind, r); if ids.insert(m.id).inserted { out.append(m) } }
+            func add(_ r: Database.Statement) { let m = row(it.kind, r); if ids.insert(m.id).inserted { out.append(m) } }
+            for chunk in stride(from: 0, to: rows.count, by: 300) {
+                let part = rows[chunk..<min(rows.count, chunk + 300)].map { String($0) }.joined(separator: ",")
+                db.query("SELECT \(cols(it.kind)) FROM \(table(it.kind)) WHERE rowid IN (\(part)) AND pid IN \(inList(pids))", pids) { add($0) }
+            }
+            // (les noms bien plus longs que le titre sont d'autres films : « It » ne ramène pas tout le catalogue)
+            for l in likes { db.query("SELECT \(cols(it.kind)) FROM \(table(it.kind)) WHERE pid IN \(inList(pids)) AND name LIKE ? AND LENGTH(name)<=? LIMIT 400", pids + [l, l.count + 60]) { add($0) } }
             if !tm.isEmpty {
                 db.query("SELECT \(cols(it.kind)) FROM \(table(it.kind)) WHERE pid IN \(inList(pids)) AND tmdb=? LIMIT 50", pids + [tm]) { r in let m = row(it.kind, r); if ids.insert(m.id).inserted { out.append(m) } }
                 let t = table(it.kind), cc = cols(it.kind).split(separator: ",").map { $0.hasPrefix("'") ? String($0) : "m." + $0 }.joined(separator: ",")
@@ -548,7 +636,20 @@ enum MediaStore {
             }
             return out.withFiches(filter: false)
         }
-        var same = found.filter { $0.clean.key == c.key || (!tm.isEmpty && $0.workKey == it.workKey) }.map { var x = $0; x.fiche = x.fiche ?? it.fiche; return x }
+        let y0 = WorkSet.year(it)
+        let named = found.filter { m in works.contains(m.clean.work) || (m.fiche.map { works.contains(TitleTools.work(folded: TitleTools.fold($0.title))) } ?? false) }
+        // même titre, autre film (« Dune » 1984 et 2021) : une copie sans année ni fiche pourrait être l'un ou l'autre → en dernier
+        let years = Set(named.map { WorkSet.year($0) }.filter { $0 > 0 })
+        let homonyms = (years.max() ?? 0) - (years.min() ?? 0) > 1
+        func unsure(_ m: MediaItem) -> Bool { homonyms && WorkSet.year(m) == 0 && (id == 0 || WorkSet.tmdb(m) != id) }
+        let namedIDs = Set(named.map(\.id))
+        var same = found.filter { m in
+            let t = WorkSet.tmdb(m)
+            if id > 0 && t == id { return true }
+            guard namedIDs.contains(m.id) else { return false }
+            if y0 == 0 && id == 0 && homonyms { return WorkSet.year(m) == 0 && t == 0 }
+            return WorkSet.same(y0, id, WorkSet.year(m), t)
+        }.map { var x = $0; x.fiche = x.fiche ?? it.fiche; return x }
         if !same.contains(where: { $0.id == it.id }) { same.insert(it, at: 0) }
         // version préférée du profil actif (VF, VFF, VFQ, VOSTFR) en premier ; « Automatique » : MULTI puis VF
         let pref = ProfileStore.langPref
@@ -567,6 +668,7 @@ enum MediaStore {
             if rank > AppPrefs.maxRank { s -= 60 }
             // « Privilégier le français » (fournisseur) : une version marquée d'une autre langue passe après
             if LangRules.preferPids.contains(m.pid), LangRules.foreign(m.name) { s -= 80 }
+            if m.id != it.id, unsure(m) { s -= 500 }
             return s
         }
         return same.sorted { score($0) > score($1) }

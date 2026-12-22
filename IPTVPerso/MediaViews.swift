@@ -763,8 +763,8 @@ struct MediaHomeView: View {
             out.append(CollInfo(id: "pf:" + name, icon: "tv", name: name, why: "Les titres de ton fournisseur rangés dans sa catégorie " + name,
                                 count: total, preview: [], loader: {
                 var all: [MediaItem] = []
-                for c in cats { all += await MediaStore.page(k, cat: c, offset: 0, limit: 300) }
-                return all
+                for c in cats { all += await MediaStore.page(k, cat: c, offset: 0, limit: 300).items }
+                return all.uniqueWorks()
             }, kind: "Plateforme", logo: logo, logoIsIcon: true, covers: {
                 if let c0 = cats.first { return await MediaStore.covers(k, cat: c0) }
                 return []
@@ -1121,7 +1121,7 @@ struct CategoryRow: View {
             if items.isEmpty { Color.clear.frame(height: 1) }
             else { MediaRow(title: cat.name, sub: "\(cat.count)", items: items, open: open, more: cat.count > items.count ? more : nil, moreCount: cat.count) }
         }
-        .task(id: cat.id) { items = await MediaStore.page(kind, cat: cat, offset: 0, limit: 20) }
+        .task(id: cat.id) { items = Array(await MediaStore.page(kind, cat: cat, offset: 0, limit: 60).items.prefix(20)) }
     }
 }
 
@@ -1269,7 +1269,10 @@ struct CategoryGridView: View {
     let kind: MediaKind
     let cat: MediaStore.Cat
     @State private var items: [MediaItem] = []
+    @State private var works = WorkSet()
+    @State private var offset = 0
     @State private var done = false
+    @State private var busy = false
     @State private var open: MediaItem?
     private let cols = Array(repeating: GridItem(.fixed(210), spacing: 36), count: 7)
 
@@ -1295,10 +1298,20 @@ struct CategoryGridView: View {
     }
 
     private func more() async {
-        guard !done else { return }
-        let page = await MediaStore.page(kind, cat: cat, offset: items.count, limit: 60)
-        if page.count < 60 { done = true }
-        items += page
+        guard !done, !busy else { return }
+        busy = true
+        defer { busy = false }
+        // une page faite seulement de copies de titres déjà affichés n'ajoute rien : on lit la suite
+        let before = items.count
+        while !done && items.count < before + 12 {
+            let page = await MediaStore.page(kind, cat: cat, offset: offset, limit: 60)
+            if Task.isCancelled { return }
+            offset += page.read
+            if page.read < 60 { done = true }
+            var set = works
+            items += page.items.filter { set.insert($0).new }
+            works = set
+        }
     }
 }
 

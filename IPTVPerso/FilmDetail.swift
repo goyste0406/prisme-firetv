@@ -241,10 +241,10 @@ struct FilmDetailView: View {
             }.buttonStyle(FicheButtonStyle(square: true)).opacity(peek ? 0.22 : 1)
             // 253 : J'aime / Je n'aime pas (même note que « Tu as aimé ? » en fin de film, prise en compte par les goûts)
             RateButtons(item: item).opacity(peek ? 0.22 : 1)
-            Button { if versions.count > 1 { pickVersion = true } else { launchMsg = "Une seule version chez ton fournisseur" } } label: {
+            Button { if versions.count > 1 { pickVersion = true } else { launchMsg = "Une seule source chez tes fournisseurs" } } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(versionShort(cur)).font(P.font(32, .bold))
-                    Text("\(max(1, versions.count)) VERSION\(versions.count > 1 ? "S" : "") ▾").font(P.font(19, .bold)).tracking(1.2).opacity(0.6)
+                    Text("\(max(1, versions.count)) SOURCE\(versions.count > 1 ? "S" : "") ▾").font(P.font(19, .bold)).tracking(1.2).opacity(0.6)
                 }
             }.buttonStyle(FicheButtonStyle()).opacity(peek ? 0.22 : 1)
             .focused($versionFocused)

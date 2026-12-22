@@ -406,7 +406,7 @@ struct FrenchCatsView: View {
     @State private var changed = false
     @State private var loaded = false
     @FocusState private var focus: String?
-    private static let groups: [(CatLang.Group, String, String)] = [(.fr, "Françaises", "reconnues à leur nom"), (.fo, "Francophones", "Belgique, Québec, Suisse, Afrique : à ton choix"),
+    private static let groups: [(CatLang.Group, String, String)] = [(.fr, "Françaises", "reconnues à leur nom"), (.fo, "Francophones", "Belgique, Québec, Suisse, Afrique… : choisies aussi"),
                                                                     (.chk, "À vérifier", "pas de langue dans le nom : prisme a regardé les titres"), (.xx, "Autres langues", "ignorées, tu peux en ajouter une")]
     private static let names: [String: (String, String)] = ["live": ("TV en direct", "chaînes"), "vod": ("Films", "films"), "series": ("Séries", "séries")]
 
@@ -414,7 +414,7 @@ struct FrenchCatsView: View {
         if (p.langKeep ?? []).contains(r.key) { return true }
         if (p.hidden ?? []).contains(r.key) { return false }
         if p.langMode == .all { return r.lang.g != .adult }
-        switch r.lang.g { case .fr, .fo: return true; case .chk: return r.lang.pct >= 50 || r.count == 0; default: return false }
+        return r.lang.proposed || (r.lang.g == .chk && r.count == 0)
     }
 
     var body: some View {
@@ -425,7 +425,7 @@ struct FrenchCatsView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         Text("GÉRER LE FOURNISSEUR › CATÉGORIES FRANÇAISES").font(P.font(22, .bold)).tracking(3).foregroundStyle(.white.opacity(0.6)).padding(.leading, 34)
                         Text(p.name).font(P.font(75, .bold)).padding(.leading, 34).padding(.top, 8).padding(.bottom, 10)
-                        Text("Langue du contenu : " + p.langMode.label + ". Comment prisme trie : un repère FR, VF, VFF, VFQ, VOSTFR ou TRUEFRENCH dans le nom, un nom écrit en français, sinon les titres de la catégorie.")
+                        Text("Langue du contenu : " + p.langMode.label + ". Comment prisme trie : un repère FR, VF, VFF, VFQ, VOSTFR ou TRUEFRENCH dans le nom, un nom écrit en français, un pays francophone, sinon les titres de la catégorie.")
                             .font(P.font(22)).opacity(0.6).padding(.horizontal, 34).padding(.bottom, 20)
                         HStack(spacing: 12) {
                             ForEach(["live", "vod", "series"], id: \.self) { t in
@@ -509,7 +509,13 @@ struct FrenchCatsView: View {
             }
             return out
         }
-        let L = await Task.detached { raw.map { Row(key: $0.0, type: $0.1, name: $0.2, count: $0.3, lang: CatLang.of($0.2, samples: $0.4, kind: $0.1)) } }.value
+        let L = await Task.detached { () -> [Row] in
+            var langs: [String: CatLang] = [:]
+            for t in ["live", "vod", "series"] {
+                langs.merge(CatLang.all(raw.filter { $0.1 == t }.map { (id: $0.0, name: $0.2, samples: $0.4) }, kind: t)) { a, _ in a }
+            }
+            return raw.map { Row(key: $0.0, type: $0.1, name: $0.2, count: $0.3, lang: langs[$0.0] ?? CatLang(g: .chk, why: "catégorie vide")) }
+        }.value
         rows = L; loaded = true
         if !L.contains(where: { $0.type == "vod" }), let f = L.first { type = f.type }
     }

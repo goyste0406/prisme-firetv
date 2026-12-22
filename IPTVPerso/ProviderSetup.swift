@@ -72,7 +72,7 @@ struct LinkInfo: Equatable {
 enum LangRules {
     private static let codes = "KR|KOR|PL|POL|CN|CHN|JP|JAP|TR|TUR|RU|RUS|AR|ARA|IN|IND|ES|ESP|IT|ITA|DE|GER|PT|BR|NL|SE|NO|DK|FI|EN|ENG|US|USA|UK|LAT|LATINO|TH|THAI|VN|ID|PH|HI|HINDI"
     // (sensible à la casse, comme le simulateur : « De » ou « it » dans un titre ne comptent pas)
-    private static let lead = try! NSRegularExpression(pattern: "^\\s*(?:" + codes + ")\\s*[|:\\-\u{2013}]")
+    private static let lead = try! NSRegularExpression(pattern: "^\\s*[|┃│(\\[]?\\s*(?:" + codes + ")\\s*[|┃│)\\]:\\-\u{2013}]")
     private static let trail = try! NSRegularExpression(pattern: "[\\s_\\-|(\\[](?:" + codes + ")[\\])]?\\s*$")
     private static let paren = try! NSRegularExpression(pattern: "[(\\[](?:" + codes + ")[\\])]")
     static func foreign(_ name: String) -> Bool {
@@ -95,57 +95,6 @@ enum LangRules {
     /// fournisseurs en « Privilégier le français » (accueils : les titres étrangers n'y sont pas mis en avant)
     nonisolated(unsafe) static var preferPids = Set<String>()
     static func hideOnHome(_ it: MediaItem) -> Bool { preferPids.contains(it.pid) && foreign(it.name) }
-}
-
-struct CatLang: Equatable {
-    enum Group: String { case fr, fo, chk, xx, adult }
-    var g: Group
-    var why: String
-    var pct: Int = 0
-
-    private static func re(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: [.caseInsensitive]) }
-    static let FR = re(#"(^|[^a-z0-9])(fr|fra|fre|france|french|truefrench|vf|vff|vfq|vfi|vf2|vostfr|vost|stfr|subfrench|francais|francaises?)(?=$|[^a-z0-9])"#)
-    static let FO = re(#"(^|[^a-z0-9])(be|bel|belgique|belgium|ca|qc|quebec|ch|suisse|swiss|lu|luxembourg|afrique|africain|francophones?|maghreb|dom-?tom|antilles|reunion)(?=$|[^a-z0-9])"#)
-    static let XX = re(#"(^|[^a-z0-9])(en|eng|english|uk|gb|us|usa|american|de|ger|german|deutsch|deutschland|at|it|ita|italia|italian|italy|es|esp|spa|espana|spanish|latino|latam|mx|mexico|pt|por|portugal|portuguese|br|brasil|brazil|ar|arab|arabic|arabe|tr|tur|turk|turkish|turkiye|turkey|nl|dutch|nederland|pl|polska|polish|ru|rus|russia|russian|hindi|india|indian|pk|pakistan|urdu|punjabi|tamil|bangla|ex-?yu|yu|balkan|albania|greek|gr|ro|romania|bg|bulgaria|hu|hungary|cz|sk|se|swe|swedish|no|nor|dk|den|fi|fin|kurd|persian|iran|af|afghan|il|israel|cn|china|chinese|jp|japan|kr|korea|korean|vn|viet|thai|ph|filipino|id|indonesia|my|malay|africa)(?=$|[^a-z0-9])"#)
-    static let WFR = re(#"(^|[^a-z0-9])(jeunesse|enfants|cinema|chaines|dessins?|animes|documentaires?|policiers?|comedies|nouveautes|emissions|telefilms?|actualites|divertissements?|regions|regionales?|feuilletons|sagas|horreur|aventures|integrales?|nouveaux?)(?=$|[^a-z0-9])"#)
-    static let ACC = try! NSRegularExpression(pattern: "[éèêàçùâîôûœ]", options: [.caseInsensitive])
-    static let MULTI = re(#"(^|[^a-z0-9])(multi|multilang|multi-?langues?|multi-?audio|multi-?subs?)(?=$|[^a-z0-9])"#)
-    static let CHFR = re(#"(^|[^a-z0-9])(tf1|tmc|tfx|lci|m6|w9|6ter|gulli|c8|cstar|cnews|canal\+?|canal plus|arte|france ?[2345]|france ?o|franceinfo|bfm|rmc|nrj ?12|cherie ?25|l ?equipe|lcp|public senat|paris premiere|teva|ocs|cine\+?|comedie\+?|planete\+?|ushuaia|seasons|mcm|tv5|tv5monde|rtl ?9|novelas|game one|tiji|piwi|boing|toonami|infosport|equidia|nautical|trace|mangas|serieclub|13e ?rue|syfy france|polar\+?)"#)
-    static let TFR = re(#"(^|[^a-z0-9'])(le|la|les|des|du|de|une|un|et|au|aux|pour|dans|sur|chez|avec|sans|qui|mon|ma|mes|ton|ta|nos|vos|est|pas|tout|toute|nous|vous|ou|quand|comme|plus|petit|petite|grand|grande|amour|vie|nuit|jour|monde|femme|homme|fille|fils|enfant|histoire|retour|dernier|derniere|rien|deux|trois|l|d)(?=$|[^a-z0-9])"#)
-
-    private static func has(_ r: NSRegularExpression, _ s: String) -> Bool { r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
-    private static func cap(_ r: NSRegularExpression, _ s: String) -> String? {
-        guard let m = r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let x = Range(m.range(at: 2), in: s) else { return nil }
-        return String(s[x])
-    }
-    /// minuscules sans accents, ponctuation gardée (comme RI.strip du simulateur)
-    static func n(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")) }
-
-    static func of(_ name: String, samples: [String], kind: String) -> CatLang {
-        let raw = name, s = n(raw)
-        if AdultFilter.group(raw) { return CatLang(g: .adult, why: "jamais chargée") }
-        if let m = cap(FR, s) { return CatLang(g: .fr, why: ["vost", "stfr", "subfrench"].contains(where: { m.hasPrefix($0) }) ? "sous-titrée en français" : "marquée « \(m.uppercased()) »") }
-        if cap(FO, s) != nil { return CatLang(g: .fo, why: "pays francophone") }
-        if has(MULTI, s) && !has(XX, s) { return CatLang(g: .fr, why: "MULTI : le français est souvent inclus") }
-        if let m = cap(XX, s) { return CatLang(g: .xx, why: "marquée « \(m.uppercased()) »") }
-        if has(ACC, raw) || has(WFR, s) { return CatLang(g: .fr, why: "nom écrit en français") }
-        let S = samples.prefix(60)
-        let pct = S.isEmpty ? 0 : S.filter { frTitle($0, kind: kind) }.count * 100 / S.count
-        return CatLang(g: .chk, why: S.isEmpty ? "catégorie vide" : "\(pct) % de titres français repérés", pct: pct)
-    }
-
-    static func frTitle(_ t: String, kind: String) -> Bool {
-        let s = n(t)
-        if has(FR, s) || has(ACC, t) || (has(MULTI, s) && !has(XX, s)) { return true }
-        if kind == "live" { return has(CHFR, s) }
-        if has(XX, s) { return false }
-        return has(TFR, s.replacingOccurrences(of: "'", with: " "))
-    }
-
-    /// sélection proposée par prisme
-    func proposed(_ name: String) -> Bool {
-        g == .fr || (g == .fo && CatLang.n(name).range(of: #"belg|quebec|qc|(^|[^a-z])(be|ca)([^a-z]|$)"#, options: .regularExpression) != nil) || (g == .chk && pct >= 50)
-    }
 }
 
 // MARK: - Vérification d'un compte (sans ouvrir aucune chaîne)
@@ -281,9 +230,10 @@ struct ProviderAnalysis {
                 L = [("*", "Toutes les " + (type == "live" ? "chaînes" : type == "vod" ? "films" : "séries"))]
                 count["*"] = total; samples["*"] = Array(samples.values.joined().prefix(60))
             }
+            let langs = CatLang.all(L.map { (id: $0.0, name: $0.1, samples: samples[$0.0] ?? []) }, kind: type)
             for (id, name) in L {
-                let lang = CatLang.of(name, samples: samples[id] ?? [], kind: type)
-                a.cats.append(Cat(id: id, type: type, name: name, count: count[id] ?? 0, lang: lang, dup: dup[id] ?? 0, on: lang.g != .adult && lang.proposed(name)))
+                let lang = langs[id] ?? CatLang(g: .chk, why: "catégorie vide")
+                a.cats.append(Cat(id: id, type: type, name: name, count: count[id] ?? 0, lang: lang, dup: dup[id] ?? 0, on: lang.g != .adult && lang.proposed))
             }
             a.totals[type] = total
             PerfLog.mem("vérification \(type) : analysée")
