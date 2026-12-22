@@ -12,6 +12,9 @@ for t in $(seq 1 8); do
   echo "essai $t refusé, nouvel essai dans 20 s"; sleep 20
 done
 [ -z "$ok" ] && { echo "echec : appli non installée"; echo fini; exit 0; }
+# le Mac voit-il l'annonce de la 2e Apple TV ?
+sleep 15; dns-sd -B _prisme._tcp local > dnssd.txt 2>&1 & D=$!; sleep 25; kill $D; echo "annonces vues par le Mac :"; cat dnssd.txt
+C=$(xcrun simctl get_app_container "$UDID2" $ID data 2>/dev/null); grep -aE "réception|recherche" "$C/Documents/donnees.txt"
 echo ouverte
 for k in $(seq -w 1 60); do
   sleep 20; xcrun simctl io "$UDID2" screenshot "$OUT/B-$k.png" >/dev/null 2>&1

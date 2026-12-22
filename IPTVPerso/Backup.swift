@@ -143,6 +143,8 @@ final class BackupLink: ObservableObject {
     private var listener: NWListener?
     private let token = String(UUID().uuidString.prefix(8)).lowercased()
     private let queue = DispatchQueue(label: "prisme.backup")
+    /// en réception : l'annonce sur le Wi-Fi est bien partie
+    @Published private(set) var announced = false
     let mode: Mode
     init(mode: Mode) { self.mode = mode }
 
@@ -162,13 +164,21 @@ final class BackupLink: ObservableObject {
             // en réception : visible des autres Apple TV de la maison (Bonjour)
             if mode == .receive { l.service = NWListener.Service(name: "prisme · " + UIDevice.current.name, type: "_prisme._tcp",
                                                                         txtRecord: NWTXTRecord(["pk": key.publicKey.rawRepresentation.base64EncodedString()])) }
+            // « visible » seulement une fois l'annonce acceptée par le réseau
+            l.serviceRegistrationUpdateHandler = { [weak self] ch in
+                Task { @MainActor in
+                    DataCount.write("réception : annonce \(ch)")
+                    if case .add = ch { self?.announced = true } else { self?.announced = false }
+                }
+            }
             l.newConnectionHandler = { [weak self] c in self?.handle(c) }
             l.stateUpdateHandler = { [weak self] st in
                 Task { @MainActor in
                     guard let self else { return }
                     switch st {
-                    case .ready: if let p = l.port?.rawValue { self.address = "http://\(ip):\(p)/\(self.token)" }
-                    case .failed(let e): self.failed = "Wi-Fi indisponible (\(e.localizedDescription))."
+                    case .ready: self.failed = nil; if let p = l.port?.rawValue { self.address = "http://\(ip):\(p)/\(self.token)" }
+                    case .failed(let e): self.failed = "Wi-Fi indisponible (\(e.localizedDescription))."; DataCount.write("réception : \(e)")
+                    case .waiting(let e): if self.mode == .receive { self.failed = LocalNet.message(e) }; DataCount.write("réception en attente : \(e)")
                     default: break
                     }
                 }
@@ -178,7 +188,7 @@ final class BackupLink: ObservableObject {
         } catch { failed = "Wi-Fi indisponible (\(error.localizedDescription))." }
     }
 
-    func stop() { listener?.cancel(); listener = nil; address = nil }
+    func stop() { listener?.cancel(); listener = nil; address = nil; announced = false }
 
     nonisolated private func handle(_ c: NWConnection) { c.start(queue: queue); receive(c, buffer: Data()) }
 
@@ -283,16 +293,30 @@ final class BackupLink: ObservableObject {
     }
 }
 
+/// Explique un blocage du réseau local (autorisation refusée, Wi-Fi coupé) au lieu d'attendre sans rien dire.
+enum LocalNet {
+    static func message(_ e: NWError) -> String {
+        if case .dns(let code) = e, code == -65570 {   // kDNSServiceErr_PolicyDenied
+            return "L'accès au réseau local est refusé à prisme : autorise-le dans Réglages de l'Apple TV › Général › Confidentialité et sécurité › Réseau local, puis reviens ici."
+        }
+        return "Réseau local indisponible (\(e.localizedDescription)). Vérifie que l'Apple TV est bien connectée."
+    }
+}
+
 /// Envoi vers une autre Apple TV : recherche des Apple TV « en réception » sur le Wi-Fi, puis envoi de la sauvegarde.
 @MainActor
 final class TVSender: ObservableObject {
     struct Peer: Identifiable, Hashable { let name: String; let endpoint: NWEndpoint; let key: Data?; var id: String { name } }
     @Published private(set) var peers: [Peer] = []
     @Published var state: String?
+    /// pourquoi la recherche ne donne rien (réseau local refusé, Wi-Fi coupé)
+    @Published private(set) var problem: String?
     private var browser: NWBrowser?
+    private var wanted = false
     private let queue = DispatchQueue(label: "prisme.sync")
 
     func start() {
+        wanted = true
         guard browser == nil else { return }
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: "_prisme._tcp", domain: nil), using: .tcp)
         b.browseResultsChangedHandler = { [weak self] res, _ in
@@ -306,10 +330,28 @@ final class TVSender: ObservableObject {
             }.sorted { $0.name < $1.name }
             Task { @MainActor in self?.peers = L }
         }
+        b.stateUpdateHandler = { [weak self, weak b] st in
+            Task { @MainActor in
+                guard let self, let b else { return }
+                DataCount.write("recherche des Apple TV : \(st)")
+                switch st {
+                case .ready: self.problem = nil
+                case .waiting(let e): self.problem = LocalNet.message(e)
+                case .failed(let e):
+                    // recherche interrompue par le système : la relancer
+                    self.problem = LocalNet.message(e)
+                    guard self.browser === b else { return }
+                    b.cancel(); self.browser = nil
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    if self.wanted { self.start() }
+                default: break
+                }
+            }
+        }
         b.start(queue: queue)
         browser = b
     }
-    func stop() { browser?.cancel(); browser = nil }
+    func stop() { wanted = false; browser?.cancel(); browser = nil; problem = nil }
 
     /// Envoie la sauvegarde à l'Apple TV choisie (qui demande confirmation de son côté).
     func send(to p: Peer) {

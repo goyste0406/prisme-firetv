@@ -422,14 +422,14 @@ struct DataPanel: View {
             show = show == "receive" ? "" : "receive"
         }
         if show == "receive" {
-            Text(inbox.failed ?? (inbox.address == nil ? "Préparation…" : "Visible sur le Wi-Fi sous le nom « prisme · \(UIDevice.current.name) ». Reste sur cet écran.")).font(P.font(21)).foregroundStyle(P.dim).padding(.horizontal, 22)
+            Text(inbox.failed ?? (inbox.address == nil || !inbox.announced ? "Préparation…" : "Visible sur le Wi-Fi sous le nom « prisme · \(UIDevice.current.name) ». Reste sur cet écran.")).font(P.font(21)).foregroundStyle(P.dim).padding(.horizontal, 22)
         }
         PrefRow(title: "Envoyer vers une autre Apple TV", value: show == "send" ? "\(sender.peers.count) trouvée(s)" : "",
                 sub: "Les données de cette Apple TV remplacent celles de l'autre, après confirmation sur l'autre.") {
             show = show == "send" ? "" : "send"
         }
         if show == "send" {
-            if sender.peers.isEmpty { Text("Recherche des Apple TV en réception sur ton Wi-Fi…").font(P.font(21)).foregroundStyle(P.dim).padding(.horizontal, 22) }
+            if sender.peers.isEmpty { Text(sender.problem ?? "Recherche des Apple TV en réception sur ton Wi-Fi… Sur l'autre : Réglages › Sauvegarde › Recevoir.").font(P.font(21)).foregroundStyle(P.dim).padding(.horizontal, 22) }
             ForEach(sender.peers) { p in PrefRow(title: p.name, value: "envoyer", icon: "paperplane") { sender.send(to: p) } }
             if let s = sender.state { Text(s).font(P.font(21, .semibold)).padding(.horizontal, 22) }
         }
