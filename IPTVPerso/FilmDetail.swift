@@ -71,7 +71,20 @@ struct FilmDetailView: View {
     /// Sélection sur le bouton bande-annonce : le texte s'efface pour laisser voir la vidéo (simulateur « peek »).
     private var peek: Bool { trailerFocused && bg.playing }
 
+    private var covered: Bool { pickVersion || splitOpen || showSyn || actor != nil || showQR != nil }
+
+    // la page est découpée en morceaux : en un seul, le compilateur Swift abandonnait
     var body: some View {
+        withTrailer
+        .fullScreenCover(item: $playing) { r in VodPlayerView(request: r) }
+        .fullScreenCover(item: $live) { l in LivePlayerView(channels: [l.ch], start: 0) }
+        .fullScreenCover(item: $showQR) { t in TrailerQRScreen(trailer: t, title: title, backdrop: item.backdropHD, playFilm: trailerPlay) }
+        .sheet(isPresented: $showSyn) { SynopsisSheet(kicker: "RÉSUMÉ", title: title, text: plot) }
+        .sheet(item: $actor) { a in ActorSheet(actor: a, kind: .film, excluding: item.clean.key) }
+        .alert(launchMsg ?? "", isPresented: Binding(get: { launchMsg != nil }, set: { if !$0 { launchMsg = nil } })) { Button("OK") {} }
+    }
+
+    private var page: some View {
         ZStack {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -136,6 +149,10 @@ struct FilmDetailView: View {
         }
         .background(P.room)
         .ignoresSafeArea()
+    }
+
+    private var withTrailer: some View {
+        page
         .navigationDestination(item: $openOther) { it in DetailView(item: it) }
         .task(id: item.id) { await load() }
         .task(id: trailerAsk) { await loadTrailer() }
@@ -146,16 +163,10 @@ struct FilmDetailView: View {
         .onChange(of: peek) { _, p in bg.loud(p) }
         .onChange(of: playing?.id) { _, p in if p != nil { bg.stop() } }
         // une fenêtre s'ouvre par-dessus : la bande-annonce attend ; elle se termine en grand : retour sur son bouton
-        .onChange(of: pickVersion || splitOpen || showSyn || actor != nil || showQR != nil) { _, o in bg.hold(o) }
+        .onChange(of: covered) { _, o in bg.hold(o) }
         .onChange(of: live?.id) { _, l in if l != nil { bg.stop() } }
         .onChange(of: bg.expanded) { _, e in if !e, playing == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { trailerFocused = true } } }
         .onChange(of: bg.failed) { _, f in if f { trailerBroken() } }
-        .fullScreenCover(item: $playing) { r in VodPlayerView(request: r) }
-        .fullScreenCover(item: $live) { l in LivePlayerView(channels: [l.ch], start: 0) }
-        .fullScreenCover(item: $showQR) { t in TrailerQRScreen(trailer: t, title: title, backdrop: item.backdropHD, playFilm: trailerPlay) }
-        .sheet(isPresented: $showSyn) { SynopsisSheet(kicker: "RÉSUMÉ", title: title, text: plot) }
-        .sheet(item: $actor) { a in ActorSheet(actor: a, kind: .film, excluding: item.clean.key) }
-        .alert(launchMsg ?? "", isPresented: Binding(get: { launchMsg != nil }, set: { if !$0 { launchMsg = nil } })) { Button("OK") {} }
     }
 
     // MARK: haut de fiche (premier écran) — mesures du simulateur (fiche film « W2 »), converties pour la télé

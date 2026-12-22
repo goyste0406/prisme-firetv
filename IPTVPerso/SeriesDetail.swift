@@ -66,7 +66,50 @@ struct SeriesDetailView: View {
     private var started: Bool { all.contains { watch.fraction(key($0)) != nil } }
     private var allSeen: Bool { !all.isEmpty && all.allSatisfy { watch.watched(key($0)) } }
 
+    /// une fenêtre est ouverte par-dessus la fiche : la bande-annonce attend
+    private var covered: Bool { pickVersion || showSyn || actor != nil || showQR != nil || showRecap != nil }
+
+    // la page est découpée en morceaux : en un seul, le compilateur Swift abandonnait
     var body: some View {
+        withSheets
+            .overlay {
+                if bg.expanded {
+                    TrailerStage(bg: bg, lang: trailer?.lang ?? "", title: title, playTitle: "Regarder la série", playFilm: trailerPlay, close: { bg.collapse() }).transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.4), value: bg.expanded)
+            // 253 : même fenêtre des sources que les films (badges de langue et de qualité, fournisseur)
+            .overlay { if pickVersion { versionsModal } }
+            .animation(.easeOut(duration: 0.2), value: pickVersion)
+            .alert(launchMsg ?? "", isPresented: Binding(get: { launchMsg != nil }, set: { if !$0 { launchMsg = nil } })) { Button("OK") {} }
+    }
+
+    private var versionsModal: some View {
+        VersionsModal(title: title, versions: versions, current: cur, provider: { store.provider($0.pid)?.name ?? "Fournisseur" },
+                      url: { v in await firstEpisodeURL(v) }, pick: { v in choose(v) }, close: { closeVersions() })
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+    }
+    /// un épisode de cette version suffit pour connaître sa qualité et ses langues
+    private func firstEpisodeURL(_ v: MediaItem) async -> URL? {
+        let i = await InfoLoader.load(v)
+        guard let e = i.seasons.first?.episodes.first else { return nil }
+        return store.provider(v.pid)?.episodeURL(e)
+    }
+    private func choose(_ v: MediaItem) {
+        chosen = v
+        Task { info = await InfoLoader.load(v) }
+        // 1.8 : la version choisie est retenue pour cette série (elle passe avant la préférence générale du profil)
+        var m = SeriesMemory.load(item.id)
+        m.version = v.pid + "|" + v.clean.tags.joined(separator: " ")
+        m.save(item.id)
+        closeVersions()
+    }
+    private func closeVersions() {
+        pickVersion = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { playFocused = true }
+    }
+
+    private var page: some View {
         // 1.7.1 (demande de Steven) : sous la fiche, la même rangée « selon les goûts » que la fiche film ;
         // la fiche garde exactement sa mise en page plein écran, la rangée arrive en descendant
         ScrollView {
@@ -97,18 +140,26 @@ struct SeriesDetailView: View {
         }
         .background(P.room)
         .ignoresSafeArea()
+    }
+
+    private var withTrailer: some View {
+        page
         .navigationDestination(item: $openOther) { it in DetailView(item: it) }
         .task(id: item.id) { await load() }
         .task(id: trailerAsk) { await loadTrailer() }
-        .fullScreenCover(item: $playing) { r in VodPlayerView(request: r) }
-        .fullScreenCover(item: $live) { l in LivePlayerView(channels: [l.ch], start: 0) }
         .onDisappear { bg.stop() }
         .onChange(of: peek) { _, p in bg.loud(p) }
         .onChange(of: playing?.id) { _, p in if p != nil { bg.stop() } }
         .onChange(of: live?.id) { _, l in if l != nil { bg.stop() } }
-        .onChange(of: pickVersion || showSyn || actor != nil || showQR != nil || showRecap != nil) { _, o in bg.hold(o) }
+        .onChange(of: covered) { _, o in bg.hold(o) }
         .onChange(of: bg.expanded) { _, e in if !e, playing == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { trailerFocused = true } } }
         .onChange(of: bg.failed) { _, f in if f { trailerBroken() } }
+    }
+
+    private var withSheets: some View {
+        withTrailer
+        .fullScreenCover(item: $playing) { r in VodPlayerView(request: r) }
+        .fullScreenCover(item: $live) { l in LivePlayerView(channels: [l.ch], start: 0) }
         .fullScreenCover(item: $showQR) { t in TrailerQRScreen(trailer: t, title: title, backdrop: item.backdropHD, playFilm: trailerPlay, playTitle: "Regarder la série") }
         .fullScreenCover(item: $showRecap) { plan in
             RecapScreen(plan: plan, backdrop: (fiche?.backdrop.isEmpty == false) ? Fiche.img(fiche!.backdrop, "original") : info.backdrop, poster: item.posterURL) { mainAction() }
@@ -120,34 +171,6 @@ struct SeriesDetailView: View {
         }
         .sheet(isPresented: $showSyn) { SynopsisSheet(kicker: "SÉRIE", title: title, text: plot.isEmpty ? "Pas de résumé chez le fournisseur." : plot) }
         .sheet(item: $actor) { a in ActorSheet(actor: a, kind: .series, excluding: item.clean.key) }
-        // 253 : même fenêtre des sources que les films (badges de langue et de qualité, fournisseur)
-        .overlay {
-            if bg.expanded {
-                TrailerStage(bg: bg, lang: trailer?.lang ?? "", title: title, playTitle: "Regarder la série", playFilm: trailerPlay, close: { bg.collapse() }).transition(.opacity)
-            }
-        }
-        .animation(.easeInOut(duration: 0.4), value: bg.expanded)
-        .overlay {
-            if pickVersion {
-                VersionsModal(title: title, versions: versions, current: cur, provider: { store.provider($0.pid)?.name ?? "Fournisseur" },
-                              url: { v in
-                                  // un épisode de cette version suffit pour connaître sa qualité et ses langues
-                                  let i = await InfoLoader.load(v)
-                                  guard let e = i.seasons.first?.episodes.first else { return nil }
-                                  return store.provider(v.pid)?.episodeURL(e)
-                              },
-                              pick: { v in
-                                  chosen = v; pickVersion = false; Task { info = await InfoLoader.load(v) }
-                                  // 1.8 : la version choisie est retenue pour cette série (elle passe avant la préférence générale du profil)
-                                  var m = SeriesMemory.load(item.id); m.version = v.pid + "|" + v.clean.tags.joined(separator: " "); m.save(item.id)
-                                  DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { playFocused = true }
-                              },
-                              close: { pickVersion = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { playFocused = true } })
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: pickVersion)
-        .alert(launchMsg ?? "", isPresented: Binding(get: { launchMsg != nil }, set: { if !$0 { launchMsg = nil } })) { Button("OK") {} }
     }
 
     // MARK: colonne de gauche
