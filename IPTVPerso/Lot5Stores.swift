@@ -137,6 +137,7 @@ final class LiveMemory: ObservableObject {
     /// chaînes masquées (identité) et leur nom
     @Published private(set) var hidden: [String: String]
     private init() {
+        let ud = UserDefaults.standard      // copie locale : « self » n'est pas encore utilisable ici
         // identités enregistrées avec d'anciennes règles de noms : ramenées aux règles actuelles (une chaîne masquée le reste)
         func up<V>(_ k: String) -> [String: V] {
             Dictionary((ud.dictionary(forKey: k) as? [String: V] ?? [:]).map { (ChannelNames.upgrade($0.key), $0.value) }, uniquingKeysWith: { a, _ in a })
