@@ -686,7 +686,14 @@ final class Visite: XCTestCase {
         return app.descendants(matching: .any).allElementsBoundByIndex.map(\.label).first { $0.hasPrefix("http://") } ?? ""
     }
 
+    /// « Ma liste » est-elle vide à l'écran ?
+    func listeVide() -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Ta liste est vide'")).firstMatch.exists
+    }
+
     func sauvegarde() {
+        relaunch(["-prisme.debug.tab", "mine", "-prisme.debug.setFavs", "1"], wait: 20); shot("R2z-ma-liste-avant")
+        XCTAssertFalse(listeVide(), "Ma liste devait être remplie avant la sauvegarde")
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 14)
         press(.right); Thread.sleep(forTimeInterval: 1); shot("R3a-sauvegarde-ligne"); XCTAssertTrue(focused().contains("Sauvegarde sur"), focused()); press(.select); Thread.sleep(forTimeInterval: 3); shot("R3-sauvegarde-code")
         let addr = backupAddress()
@@ -715,10 +722,12 @@ final class Visite: XCTestCase {
         Thread.sleep(forTimeInterval: 3); shot("R4-restaurer-confirmation"); XCTAssertTrue(focused().contains("Restaurer"), "sauvegarde renvoyée, non proposée : " + focused())
         press(.select); Thread.sleep(forTimeInterval: 2); shot("R4b-restauree")
         relaunch(["-prisme.debug.tab", "mine"], wait: 20); shot("R5-ma-liste-apres-restauration")
+        XCTAssertFalse(listeVide(), "Ma liste n'est pas revenue après la restauration")
         // annuler la dernière restauration (remet Ma liste vidée)
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 14)
         press(.right); press(.down, 3); shot("R6-annuler-ligne"); XCTAssertTrue(focused().contains("Annuler la dernière"), focused()); press(.select); press(.select); Thread.sleep(forTimeInterval: 2); shot("R6b-annulee")
         relaunch(["-prisme.debug.tab", "mine"], wait: 20); shot("R7-ma-liste-apres-annulation")
+        XCTAssertTrue(listeVide(), "l'annulation devait remettre Ma liste vidée")
     }
 
     /// 1.8 phase 0 — accueils Films et Séries de haut en bas (Ce soir ?, Top 10, Explorer, Parcourir et ses onglets).
@@ -768,10 +777,12 @@ final class Visite: XCTestCase {
 
     /// 1.8 phase 0 — envoi vers une autre Apple TV : un 2e simulateur (lancé par le workflow) est en réception.
     func envoi() {
-        relaunch(["-prisme.debug.profiles", "2", "-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 20)
+        relaunch(["-prisme.debug.profiles", "2", "-prisme.debug.setFavs", "1", "-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 20)
         press(.right); press(.down, 2); shot("E1-ligne-envoyer"); press(.select)
-        Thread.sleep(forTimeInterval: 12); shot("E2-apple-tv-trouvees")
-        press(.down); shot("E3-pret"); press(.select)
+        // la 2e Apple TV s'installe pendant ce temps : jusqu'à 5 minutes
+        for _ in 0..<50 where !focused().contains("1 trouvée") { Thread.sleep(forTimeInterval: 6) }
+        shot("E2-apple-tv-trouvees"); XCTAssertTrue(focused().contains("1 trouvée"), "aucune Apple TV trouvée : " + focused())
+        press(.down); shot("E3-pret"); XCTAssertTrue(focused().contains("prisme ·"), focused()); press(.select)
         Thread.sleep(forTimeInterval: 8); shot("E4-envoye")
         Thread.sleep(forTimeInterval: 40); shot("E5-fin")
     }

@@ -109,6 +109,7 @@ extension Debug {
         guard seed, demoServer != nil else { return }
         defer {
             // visite « sauvegarde » : Ma liste vidée avant de restaurer la sauvegarde (vérifie qu'elle revient bien)
+            if arg("prisme.debug.setFavs") == "1" { WatchStore.shared.favorites = ["film:demo:1016", "series:demo:2004", "film:demo:1030"]; DataCount.write("Ma liste remplie pour le test") }
             if arg("prisme.debug.wipeFavs") == "1" { WatchStore.shared.favorites = []; DataCount.write("Ma liste vidée pour le test") }
         }
         if (profiles == "2" || profiles == "6"), ProfileStore.shared.profiles.count == 1, let p = ProfileStore.shared.add() {

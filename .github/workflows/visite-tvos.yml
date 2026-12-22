@@ -96,7 +96,8 @@ jobs:
         run: |
           cat shots/focus.txt || true
           # visite « envoi » : attendre la fin de la 2e Apple TV (captures et données)
-          if [ -f receiver.log ]; then for i in $(seq 1 80); do grep -q -E "^fini|pas d'appli" receiver.log && break; sleep 10; done; cat receiver.log; fi
+          if [ -f receiver.log ]; then for i in $(seq 1 80); do grep -q -E "^fini|pas d'appli" receiver.log && break; sleep 10; done; cat receiver.log
+            if grep -q "Ma liste=3" shots/donnees-B.txt 2>/dev/null; then echo "::notice title=bilan-reception::données bien arrivées sur la 2e Apple TV"; else echo "::error title=bilan-reception::données absentes de la 2e Apple TV"; fi; fi
           mkdir -p jpg
           for f in shots/*.png; do n=$(basename "$f" .png); sips -s format jpeg -s formatOptions 72 -Z 1600 "$f" --out "jpg/$n.jpg" >/dev/null 2>&1 || true; done
           cp shots/focus.txt jpg/ 2>/dev/null || true
