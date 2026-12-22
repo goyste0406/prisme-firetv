@@ -66,12 +66,12 @@ final class Visite: XCTestCase {
         if app.state != .runningForeground { log += "(retour à l'accueil tvOS : prisme relancée)\n"; app.activate(); Thread.sleep(forTimeInterval: 3) }
     }
 
-    /// Va sur un onglet de la barre du haut (Films = 0, Séries = 1, TV = 2, Ma liste = 3, Recherche = 4, Réglages = 5).
+    /// Va sur un onglet de la barre du haut (Accueil = -1, Films = 0, Séries = 1, TV = 2, Ma liste = 3, Recherche = 4, Réglages = 5).
     func tab(_ i: Int) {
         if app.state != .runningForeground { app.activate(); Thread.sleep(forTimeInterval: 3) }
         press(.up, 8)
-        press(.left, 7)
-        press(.right, i)
+        press(.left, 8)
+        press(.right, i + 1)
         press(.select)
         Thread.sleep(forTimeInterval: 2.5)
     }
@@ -83,6 +83,9 @@ final class Visite: XCTestCase {
         Thread.sleep(forTimeInterval: 45)
         // visite partielle (lancement manuel avec « seulement = lecteur ») : uniquement le lecteur
         if ProcessInfo.processInfo.environment["ONLY"] == "lecteur" { lecteur(); lecteurTV(); return }
+        if ProcessInfo.processInfo.environment["ONLY"] == "accueil" { accueilUnique(); return }
+        if ProcessInfo.processInfo.environment["ONLY"] == "maison" { maison(); return }
+        if ProcessInfo.processInfo.environment["ONLY"] == "panne" { panne(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "maj" { miseAJour(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "audit1" { auditNavigation(1); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "audit2" { auditNavigation(2); return }

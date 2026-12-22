@@ -127,6 +127,8 @@ actor SearchIndex {
         let year: Int
         let words: [SearchText.Word]
         var vost = false
+        /// catalogue de A à Z : titre réduit (copies d'une même œuvre), 4K, version française, fournisseurs (un bit chacun)
+        var work = "", uhd = false, fr = false, from: UInt64 = 0
         var genres = ""          // fiche TMDB, sans accents
         var runtime = 0
         var director = ""
@@ -144,6 +146,14 @@ actor SearchIndex {
     /// envoyé quand l'index complet (titres nettoyés + fiches) remplace l'index rapide : la page relance la recherche affichée
     static let changed = Notification.Name("prisme.searchIndexChanged")
     private var ficheBusy = false
+    /// catalogue de A à Z (CatalogAZ.swift) : dernier classement calculé
+    var browseMemo: (stamp: String, kind: MediaKind, list: [BrowseItem])?
+    var indexStamp: String { stamp }
+    /// attend la fin du nettoyage complet des titres ; faux si l'index n'a pas pu être fait
+    func whenComplete() async -> Bool {
+        if let f = full { await f.task.value }
+        return base != nil && !stamp.hasSuffix("|rapide")
+    }
     private var lastFiche = Date.distantPast
 
     private typealias Row = (kind: MediaKind, pid: String, sid: String, name: String, year: Int, rating: Double, row: Int)
@@ -172,7 +182,7 @@ actor SearchIndex {
         if full?.b != b {
             let t = Task.detached(priority: .utility) {
                 let rows = await Self.rows(pids)
-                let (list, byKey) = Self.clean(rows)
+                let (list, byKey) = Self.clean(rows, pids)
                 let (l, a) = await Self.applyFiches(list, byKey)
                 await self.doneFull(b, st, list, byKey, l, a)
             }
@@ -235,7 +245,7 @@ actor SearchIndex {
     }
 
     /// nettoyage complet (règles du simulateur), réparti sur tous les cœurs
-    private static func clean(_ rows: [Row]) -> ([Entry], [String: Int]) {
+    private static func clean(_ rows: [Row], _ pids: [String]) -> ([Entry], [String: Int]) {
         let t0 = Date()
         let n = rows.count
         var cl = [CleanTitle](repeating: CleanTitle(title: "", year: 0, tags: []), count: n)
@@ -253,14 +263,30 @@ actor SearchIndex {
         list.reserveCapacity(n / 2)
         for (r, c) in zip(rows, cl) {
             let key = r.kind.rawValue + "|" + c.key
-            let vost = c.tags.contains("VOSTFR")
-            if let i = byKey[key] { if vost { list[i].vost = true }; continue }
+            let vost = c.tags.contains("VOSTFR"), uhd = c.tags.contains("4K")
+            let fr = c.tags.contains("VF") || c.tags.contains("MULTI") || (!vost && frenchLead(r.name))
+            let from: UInt64 = 1 << UInt64(min(63, pids.firstIndex(of: r.pid) ?? 63))
+            if let i = byKey[key] {
+                if vost { list[i].vost = true }
+                if uhd { list[i].uhd = true }
+                if fr { list[i].fr = true }
+                list[i].from |= from
+                continue
+            }
             byKey[key] = list.count
             list.append(Entry(id: r.kind.rawValue + ":" + r.pid + ":" + r.sid, kind: r.kind, key: c.key, title: c.title, year: c.year,
-                              words: SearchText.keys(c.title), vost: vost, rating: r.rating))
+                              words: SearchText.keys(c.title), vost: vost, work: c.work, uhd: uhd, fr: fr, from: from, rating: r.rating))
         }
         PerfLog.ev("Index de recherche complet : \(list.count) titres · \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         return (list, byKey)
+    }
+
+    /// « FR| … », « [FR] … », « 4K-FR | … » : le fournisseur annonce du français au début du nom
+    private static func frenchLead(_ n: String) -> Bool {
+        let w = n.prefix(14).uppercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
+        guard n.prefix(14).contains(where: { "|:-[(".contains($0) }), let a = w.first else { return false }
+        let L: Set<Substring> = ["FR", "FRA", "VF", "VFF", "FRANCE"]
+        return L.contains(a) || (a == "4K" && w.count > 1 && L.contains(w[1]))
     }
 
     /// fiches TMDB : genres, durée, réalisateur, acteurs

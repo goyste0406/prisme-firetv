@@ -124,6 +124,7 @@ struct MediaHomeView: View {
     @State private var becauseList: [MediaItem] = []
     @State private var browseTab = ""
     @State private var showAllNew = false
+    @State private var showAZ = false
     @State private var forYou: [MediaItem] = []
     /// goût du profil (0-100, le moins favorable des deux à deux) pour les titres de « Ce soir ? »
     @State private var tonightFit: [String: Int] = [:]
@@ -178,6 +179,7 @@ struct MediaHomeView: View {
         .navigationDestination(item: $openColl) { c in
             CollectionGridView(kicker: (kind == .film ? "FILMS · " : "SÉRIES · ") + c.kind.uppercased(), title: c.name, why: c.why, loader: c.loader)
         }
+        .navigationDestination(isPresented: $showAZ) { CatalogAZView(kind: kind) }
         .navigationDestination(isPresented: $showAllNew) {
             CollectionGridView(kicker: kind == .film ? "FILMS" : "SÉRIES", title: "Nouveau sur prisme", why: "Les ajouts des deux dernières semaines chez " + providerNames, loader: { snap.newest })
         }
@@ -578,6 +580,7 @@ struct MediaHomeView: View {
                         }
                         .buttonStyle(TabPillStyle(selected: cur == tabs[i].0))
                     }
+                    AZButton { showAZ = true }
                 }
                 .padding(.horizontal, 120)
                 .frame(maxWidth: .infinity, alignment: .leading)

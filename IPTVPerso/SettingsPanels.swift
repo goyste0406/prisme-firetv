@@ -240,6 +240,8 @@ struct HomesPanel: View {
     var body: some View {
         let _ = m.tick
         PrefHeader(title: "Accueils et notes", cat: "homes")
+        SpecRow(spec: PrefCatalog.spec("openHome")!)
+        PrefRow(title: "Revoir les trois questions du départ", sub: "Langue, qualité d'image et chaînes préférées.", id: "sa-welcome") { UserDefaults.standard.set(true, forKey: WelcomeFlow.todoKey) }
         PrefGroup(title: "Fiches en arrière-plan")
         SpecRow(spec: PrefCatalog.spec("ficheMode")!) { v in
             if (v as? Int) == 1 { fiches.pause(); fiches.paused = false } else { fiches.start() }

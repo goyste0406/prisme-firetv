@@ -17,7 +17,7 @@ import SwiftUI
 
 enum Backup {
     /// clés jamais copiées : propres à cet appareil ou recalculées
-    private static let skip: Set<String> = ["prisme.tab", "prisme.xfr.last", "prisme.guide.last", BackupSeal.defaultsKey, WatchJournal.reloadKey]
+    private static let skip: Set<String> = ["prisme.tab", "prisme.xfr.last", "prisme.guide.last", PhoneRemote.tokenKey, WelcomeFlow.todoKey, BackupSeal.defaultsKey, WatchJournal.reloadKey]
     /// réglages de test (arguments de lancement du simulateur) : jamais sauvegardés ni restaurés
     private static func kept(_ k: String) -> Bool { k.hasPrefix("prisme.") && !k.hasPrefix("prisme.debug.") && !skip.contains(k) }
     private static let undoFile = AppFile(name: "prisme-avant-restauration.json", first: .documentDirectory)

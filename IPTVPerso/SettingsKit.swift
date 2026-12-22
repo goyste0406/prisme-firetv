@@ -123,6 +123,12 @@ enum PrefCatalog {
                  desc: "Si les programmes de ton fournisseur sont décalés d'une heure ou plus. Appliqué au prochain téléchargement du guide.",
                  key: "epgShift", values: [-3, -2, -1, 0, 1, 2, 3], labels: ["−3 h", "−2 h", "−1 h", "0 h", "+1 h", "+2 h", "+3 h"], def: 0),
         // Accueils et notes — fiches
+        PrefSpec(id: "ambiance", cat: "house", title: "Baisser les lumières pendant la lecture",
+                 desc: "Avec Home Assistant sur le Raspberry Pi : les lampes choisies baissent au début, remontent en pause et reviennent comme avant à la fin.",
+                 key: "ambiance", values: [0, 1, 2], labels: ["Jamais", "Pour les films", "Pour les films et les séries"], def: 0),
+        PrefSpec(id: "openHome", cat: "homes", group: "Accueil", title: "Ouvrir prisme sur l'accueil",
+                 desc: "Ce que tu regardais, tes chaînes à cette heure-ci et des idées pour ce soir. Sinon, prisme rouvre la dernière page.",
+                 key: "openHome", values: tf, labels: ["désactivé", "activé"], def: true),
         PrefSpec(id: "ficheMode", cat: "homes", group: "Fiches en arrière-plan", title: "Fiches TMDB",
                  desc: "Automatique : dès qu'un fournisseur est ajouté. La nuit seulement : entre 1 h et 7 h. Jamais : une fiche arrive quand tu l'ouvres.",
                  key: "ficheMode", values: [0, 2, 1], labels: ["Automatique", "La nuit seulement", "Jamais"], def: 0),
@@ -211,6 +217,7 @@ enum PrefCatalog {
         ("live", "Sources mémorisées", "chaîne, qualité, fournisseur, oublier"),
         ("live", "Chaînes masquées", "réafficher une chaîne"),
         ("epg", "Actualiser l'EPG maintenant", "guide TV, programmes"),
+        ("house", "Chercher et lancer depuis l'iPhone", "télécommande, téléphone, clavier, recherche"),
         ("homes", "Clé TMDB", "fiches, affiches, notes"),
         ("homes", "Rangées masquées", "accueil, rangée, rétablir"),
         ("par", "Contrôle parental", "code, verrouiller, limite d'âge, enfant"),
@@ -219,7 +226,7 @@ enum PrefCatalog {
     ]
     static func catName(_ id: String) -> String {
         ["prof": "Profils", "prov": "Fournisseurs", "lang": "Langues et sous-titres", "play": "Lecture et image", "live": "TV en direct",
-         "epg": "Guide TV", "homes": "Accueils et notes", "par": "Contrôle parental", "data": "Sauvegarde", "maj": "Mise à jour de prisme"][id] ?? id
+         "epg": "Guide TV", "homes": "Accueils et notes", "house": "iPhone et maison", "par": "Contrôle parental", "data": "Sauvegarde", "maj": "Mise à jour de prisme"][id] ?? id
     }
 }
 

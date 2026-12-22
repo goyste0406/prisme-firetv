@@ -5,6 +5,7 @@ transmet l'ordre à Apple TV App Manager (atvloadly) par son accès local MCP. A
 
   GET  /etat          version publiée, version installée, étape en cours
   POST /mettre-a-jour en-tête « X-Prisme: 1 » exigé (une page web ouverte par hasard ne peut pas déclencher l'installation)
+  GET  /ambiance      lampes de Home Assistant et réglages ; POST {"etat": "film" | "pause" | "fin"} (même en-tête)
 """
 import json, os, re, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -192,6 +193,63 @@ def night():
         except Erreur as e: print("nuit :", e)
 
 
+# --- ambiance cinéma (Home Assistant) ---------------------------------------------------------------------------------
+
+HA = os.environ.get("PRISME_HA", "http://supervisor/core/api")
+CHOIX = os.environ.get("PRISME_AMBIANCE", "/data/ambiance.json")
+amb_lock = threading.Lock()
+amb = {"lampes": [], "depuis": 0.0}      # lampes prises en charge pour la lecture en cours (vide : rien en cours)
+
+def ha(path, body=None):
+    tok = os.environ.get("SUPERVISOR_TOKEN") or ""
+    if not tok: raise Erreur("Home Assistant n'est pas accessible : l'ambiance marche seulement avec l'application installée dans Home Assistant.")
+    r = urllib.request.Request(HA + path, None if body is None else json.dumps(body).encode(), {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(r, timeout=5) as x: return json.loads(x.read() or b"null")
+    except (OSError, ValueError): raise Erreur("Home Assistant ne répond pas.")
+
+def lampes():
+    return [e for e in ha("/states") if str(e.get("entity_id", "")).startswith("light.")]
+
+def choix():
+    d = {"choisies": [], "film": 0, "pause": 30}
+    try:
+        with open(CHOIX) as f: d.update(json.load(f))
+    except (OSError, ValueError): pass
+    return d
+
+def regler(d):
+    pct = lambda v, n: max(0, min(100, v)) if isinstance(v, int) else n
+    L = d.get("choisies")
+    c = {"choisies": [x for x in L if isinstance(x, str) and re.fullmatch(r"light\.[a-z0-9_]{1,120}", x)][:60] if isinstance(L, list) else [],
+         "film": pct(d.get("film"), 0), "pause": pct(d.get("pause"), 30)}
+    with open(CHOIX, "w") as f: json.dump(c, f)
+    return c
+
+def niveau(L, n):
+    if n == 0: ha("/services/light/turn_off", {"entity_id": L, "transition": 2})
+    else: ha("/services/light/turn_on", {"entity_id": L, "brightness_pct": n, "transition": 2})
+
+def ambiance(etat):
+    """« film » baisse seulement les lampes déjà allumées : en plein jour, rien ne s'allume ni ne bouge."""
+    with amb_lock:
+        c = choix()
+        if etat == "film":
+            if amb["lampes"] and time.time() - amb["depuis"] > 6 * 3600: amb["lampes"] = []      # fin jamais reçue
+            if not amb["lampes"]:
+                L = [e["entity_id"] for e in lampes() if e["entity_id"] in c["choisies"] and e.get("state") == "on"]
+                if not L: return "rien à baisser"
+                ha("/services/scene/create", {"scene_id": "prisme_avant", "snapshot_entities": L})
+                amb.update(lampes=L)
+            amb["depuis"] = time.time(); niveau(amb["lampes"], c["film"])
+        elif not amb["lampes"]: return "rien en cours"
+        elif etat == "pause": niveau(amb["lampes"], c["pause"])
+        else:
+            ha("/services/scene/turn_on", {"entity_id": "scene.prisme_avant", "transition": 2})
+            amb["lampes"] = []
+        return "ok"
+
+
 # --- serveur ----------------------------------------------------------------------------------------------------------
 
 class H(BaseHTTPRequestHandler):
@@ -214,16 +272,29 @@ class H(BaseHTTPRequestHandler):
                 a = Manager().prisme()
                 return self.out(200, {"ok": True, "applis": [{"appareil": x.get("device"), "version": x.get("version"), "expire": x.get("expiration_date")} for x in a]})
             except Erreur as e: return self.out(200, {"ok": False, "message": str(e)})
+        if p == "/ambiance":
+            try:
+                L = [{"id": e["entity_id"], "nom": (e.get("attributes") or {}).get("friendly_name") or e["entity_id"]} for e in lampes()]
+                return self.out(200, {"service": "prisme-maj", **choix(), "lampes": sorted(L, key=lambda x: x["nom"].lower())})
+            except Erreur as e: return self.out(200, {"service": "prisme-maj", "probleme": str(e)})
         if p == "/": return self.out(200, PAGE, html=True)
         self.out(404, {"erreur": "inconnu"})
 
     def do_POST(self):
-        if self.path != "/mettre-a-jour": return self.out(404, {"erreur": "inconnu"})
+        if self.path not in ("/mettre-a-jour", "/ambiance", "/ambiance/reglages"): return self.out(404, {"erreur": "inconnu"})
         if self.headers.get("X-Prisme") != "1": return self.out(403, {"erreur": "réservé à prisme"})
-        n = min(int(self.headers.get("Content-Length") or 0), 2000)
+        n = min(int(self.headers.get("Content-Length") or 0), 9000)
         try: d = json.loads(self.rfile.read(n) or b"{}")
         except ValueError: d = {}
-        new = launch(str((d if isinstance(d, dict) else {}).get("appareil") or "")[:80])
+        if not isinstance(d, dict): d = {}
+        if self.path.startswith("/ambiance"):
+            try:
+                if self.path.endswith("/reglages"): r = regler(d)
+                elif d.get("etat") in ("film", "pause", "fin"): r = {"resultat": ambiance(d["etat"])}
+                else: return self.out(400, {"erreur": "etat inconnu"})
+                return self.out(200, {"service": "prisme-maj", **r})
+            except Erreur as e: return self.out(200, {"service": "prisme-maj", "probleme": str(e)})
+        new = launch(str(d.get("appareil") or "")[:80])
         self.out(202, {"service": "prisme-maj", "lance": new, **state})
 
 PAGE = """<!doctype html><html lang=fr><meta charset=utf-8><meta name=viewport content="width=device-width"><title>prisme · mises à jour</title>

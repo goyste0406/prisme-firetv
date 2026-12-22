@@ -26,6 +26,11 @@ struct SearchView: View {
     @State private var watchLive: LiveLaunch?
     @State private var ready = false
     @FocusState private var focus: String?
+    @State private var missing: [MissingTitle] = []
+    @State private var missingFor = ""
+    @State private var alertTick = 0
+    @State private var phone = false
+    @ObservedObject private var nav = Nav.shared
 
     enum Sel: Equatable { case item(String), ch(LiveStore.Airing), actor(String) }
 
@@ -56,7 +61,10 @@ struct SearchView: View {
         .onReceive(NotificationCenter.default.publisher(for: SearchIndex.changed)) { _ in
             if !q.trimmingCharacters(in: .whitespaces).isEmpty { idxVer += 1 }
         }
-        .onAppear { recent = SearchRecent.list }
+        .onAppear { recent = SearchRecent.list; takeRemote() }
+        .onChange(of: nav.remoteQuery) { _, _ in takeRemote() }
+        .fullScreenCover(isPresented: $phone) { PhoneRemoteSheet { phone = false } }
+        .task(id: "\(q)|\(ready)") { await findMissing() }
         .onChange(of: native) { _, t in if !t.isEmpty { q = t } }
         .onChange(of: focus) { old, f in
             if let f, f.hasPrefix("k-") || f.hasPrefix("srf-") { if f != "k-siri" { native = "" } }
@@ -171,6 +179,11 @@ struct SearchView: View {
 
     @ViewBuilder private var listContent: some View {
         if q.trimmingCharacters(in: .whitespaces).isEmpty {
+            rowShell(id: "sr-phone", label: "Chercher avec ton iPhone", tap: { phone = true }) { f in
+                thumbWide(Image(systemName: "iphone").font(.system(size: 30)).foregroundStyle(.white), colors: [Color(red: 0.2, green: 0.3, blue: 0.5), Color(red: 0.1, green: 0.14, blue: 0.26)])
+                texts("Chercher avec ton iPhone", ["Tape sur l'iPhone, lance sur la télé"], f)
+            }
+            waiting
             if !recent.isEmpty {
                 group("Recherches récentes", "clock")
                 ForEach(Array(recent.enumerated()), id: \.offset) { i, r in
@@ -214,7 +227,46 @@ struct SearchView: View {
                 Text("Rien pour « \(q) »\(filt != "all" ? " dans ce filtre" : ""). Essaie un acteur, une chaîne ou une phrase : « comédie des années 90 », « le match en ce moment ».")
                     .font(P.font(24)).foregroundStyle(.white.opacity(0.7)).lineSpacing(6).padding(.vertical, 24).padding(.horizontal, 15)
             }
+            if missingFor == q, !missing.isEmpty, ["all", "f", "s"].contains(filt) {
+                group("Pas encore chez toi", "bell")
+                ForEach(missing.filter { filt == "all" || (filt == "f") == ($0.kind == .film) }) { m in
+                    alertRow(id: "sr-al-" + m.id, m.title, m.year, m.kind, m.poster, on: { _ = alertTick; return FilmAlerts.has(m.tmdb, m.kind) }()) {
+                        let on = FilmAlerts.toggle(m.tmdb, title: m.title, kind: m.kind, year: m.year, poster: m.poster); alertTick += 1
+                        AppToast.shared.say(on ? "🔔 prisme te préviendra quand « \(m.title) » arrivera" : "Alerte retirée")
+                    }
+                }
+            }
         }
+    }
+
+    /// titres attendus : OK retire l'alerte
+    @ViewBuilder private var waiting: some View {
+        let L = { _ = alertTick; return FilmAlerts.all.filter { !$0.done } }()
+        if !L.isEmpty {
+            group("Tu attends", "bell")
+            ForEach(L, id: \.id) { a in
+                alertRow(id: "sr-wt-" + a.id, a.title, a.year ?? 0, a.sort, a.poster ?? "", on: true) { FilmAlerts.toggle(a.tmdb, title: a.title, kind: a.sort); alertTick += 1; AppToast.shared.say("Alerte retirée") }
+            }
+        }
+    }
+
+    private func alertRow(id: String, _ t: String, _ y: Int, _ k: MediaKind, _ poster: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        rowShell(id: id, label: t + (on ? ", alerte activée" : ", préviens-moi"), tap: tap) { f in
+            ArtView(backdrop: "", poster: poster.isEmpty ? "" : Fiche.img(poster, "w342"), maxPixel: 300, fill: true).frame(width: 156, height: 87).clipShape(RoundedRectangle(cornerRadius: 13.5, style: .continuous))
+            texts(t, [(k == .film ? "Film" : "Série") + (y > 0 ? " · \(String(y))" : ""), on ? "🔔 prisme te préviendra · OK pour arrêter" : "OK : préviens-moi quand il arrive"], f)
+        }
+    }
+
+    private func takeRemote() { if let r = nav.remoteQuery { nav.remoteQuery = nil; q = r } }
+
+    /// cherché chez TMDB seulement quand la frappe s'arrête un instant ; les titres déjà chez toi sont écartés
+    private func findMissing() async {
+        let t = q.trimmingCharacters(in: .whitespaces)
+        guard ready, t.count >= 3 else { return }
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        guard !Task.isCancelled else { return }
+        let L = await MissingTitles.search(t, pids: store.active.map(\.id))
+        if !Task.isCancelled { missing = L; missingFor = q }
     }
 
     private static func unique(_ L: [MediaItem]) -> [MediaItem] {

@@ -273,7 +273,11 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
 
     override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); DisplayMatch.apply(nil, in: view); stop() }
 
+    /// ambiance cinéma : films et épisodes seulement, jamais la télé en direct
+    private func light(_ s: String) { if !isLive { Ambiance.shared.say(s, series: req.episode != nil) } }
+
     func stop() {
+        light("fin")
         stallWork?.cancel(); zapWork?.cancel()
         cdTimer?.invalidate(); cdTimer = nil
         flushJournal()
@@ -1073,10 +1077,12 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             switch st {
             case .playing:
                 self.ui.loading = false; self.ui.paused = false; self.stallWork?.cancel()
+                self.light("film")
                 if self.ui.message != nil && !self.cutDone && !self.bedDone { self.ui.message = nil }
                 if let b = self.seekOnResume { self.seekOnResume = nil; self.player.time = VLCTime(int: Int32(b * 1000)) }
             case .paused:
                 self.ui.loading = false; self.ui.paused = true
+                self.light("pause")
             case .opening, .buffering:
                 if !self.player.isPlaying { self.ui.loading = true }
             case .error:

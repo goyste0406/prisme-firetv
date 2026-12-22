@@ -9,13 +9,19 @@ def reset(**k):
         devices=[dict(id="d1", name="Salon"), dict(id="d2", name="Chambre")], accounts=[dict(account_id="a1", account_email="s***@x.fr"), dict(account_id="a2", account_email="l***@x.fr")],
         busy=0, at="2026-01-01T00:00:00Z", works=True, calls=[], json=False); F.update(k)
 
+HA = {"l": {}, "c": []}
 class Fake(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
+        if self.path == "/ha/states":
+            b = json.dumps([{"entity_id": k, "state": v, "attributes": {"friendly_name": k[6:].title()}} for k, v in HA["l"].items()] + [{"entity_id": "switch.prise", "state": "on"}]).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         b = json.dumps({"body": "Version 1.8 (build 300) du 1", "assets": [{"name": "prisme-AppleTV.ipa", "browser_download_url": "https://github.com/x/prisme-AppleTV.ipa"}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path.startswith("/ha/services/"):
+            HA["c"].append((self.path[13:], q)); self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"[]"); return
         if self.headers.get("Authorization") != "Bearer " + TOKEN: self.send_response(401); self.send_header("Content-Length", "0"); self.end_headers(); return
         if "id" not in q: self.send_response(202); self.send_header("Content-Length", "0"); self.end_headers(); return
         r = {"protocolVersion": "2025-06-18"} if q["method"] == "initialize" else self.tool(q["params"]["name"], q["params"]["arguments"])
@@ -40,7 +46,8 @@ fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake); threading.Thread(target=fake
 B = f"http://127.0.0.1:{fake.server_port}"
 def opt(tok=TOKEN): json.dump({"mcp_token": tok}, open(T + "/o.json", "w"))
 opt()
-os.environ.update(PRISME_RELEASE=B + "/r", PRISME_MCP=B + "/mcp", PRISME_OPTIONS=T + "/o.json", PRISME_ETAT=T + "/e.json", PRISME_POLL="0.02")
+os.environ.update(PRISME_RELEASE=B + "/r", PRISME_MCP=B + "/mcp", PRISME_OPTIONS=T + "/o.json", PRISME_ETAT=T + "/e.json", PRISME_POLL="0.02",
+    PRISME_HA=B + "/ha", PRISME_AMBIANCE=T + "/amb.json", SUPERVISOR_TOKEN="ha")
 sp = importlib.util.spec_from_file_location("srv", os.path.join(os.path.dirname(__file__), "../prisme_maj/server.py")); srv = importlib.util.module_from_spec(sp); sp.loader.exec_module(srv)
 web = ThreadingHTTPServer(("127.0.0.1", 0), srv.H); threading.Thread(target=web.serve_forever, daemon=True).start()
 W = f"http://127.0.0.1:{web.server_port}"
@@ -76,4 +83,33 @@ class Tests(unittest.TestCase):
         F["works"] = True; post(); self.assertFalse(post()["lance"])
         while get("/etat")["etape"] not in ("fini", "erreur"): time.sleep(0.02)
         self.assertEqual(len(installs()), 1)
+def amb(d, p="/ambiance", h={"X-Prisme": "1"}): return json.load(urllib.request.urlopen(urllib.request.Request(W + p, json.dumps(d).encode(), h), timeout=5))
+class Ambiance(unittest.TestCase):
+    def setUp(self):
+        HA["l"] = {"light.salon": "on", "light.lampe": "on", "light.cuisine": "off", "light.chambre": "on"}; HA["c"] = []; srv.amb["lampes"] = []
+        amb({"choisies": ["light.salon", "light.cuisine", "switch.prise", "light.x;rm"], "film": 5, "pause": 30}, "/ambiance/reglages")
+    def test_liste(self):
+        d = get("/ambiance"); self.assertEqual([x["id"] for x in d["lampes"]], ["light.chambre", "light.cuisine", "light.lampe", "light.salon"])
+        self.assertEqual((d["choisies"], d["film"], d["pause"]), (["light.salon", "light.cuisine"], 5, 30))
+    def test_film_pause_fin(self):
+        for e in ("film", "pause", "film", "fin"): self.assertEqual(amb({"etat": e})["resultat"], "ok")
+        self.assertEqual([c[0] for c in HA["c"]], ["scene/create", "light/turn_on", "light/turn_on", "light/turn_on", "scene/turn_on"])
+        self.assertEqual(HA["c"][0][1]["snapshot_entities"], ["light.salon"])       # la cuisine, éteinte, ne s'allume jamais
+        self.assertEqual([c[1].get("brightness_pct") for c in HA["c"][1:4]], [5, 30, 5]); self.assertEqual(srv.amb["lampes"], [])
+    def test_eteindre(self):
+        amb({"choisies": ["light.salon"], "film": 0, "pause": 200}, "/ambiance/reglages"); amb({"etat": "film"}); self.assertEqual(HA["c"][-1][0], "light/turn_off")
+        amb({"etat": "pause"}); self.assertEqual(HA["c"][-1][1]["brightness_pct"], 100)
+    def test_tout_eteint(self):
+        HA["l"]["light.salon"] = "off"
+        for e in ("film", "pause", "fin"): amb({"etat": e})
+        self.assertEqual(HA["c"], [])
+    def test_refus(self):
+        for d, h, code in (({"etat": "film"}, {}, 403), ({"etat": "boum"}, {"X-Prisme": "1"}, 400)):
+            with self.assertRaises(urllib.error.HTTPError) as c: amb(d, h=h)
+            self.assertEqual(c.exception.code, code)
+        self.assertEqual(HA["c"], [])
+    def test_sans_home_assistant(self):
+        t = os.environ.pop("SUPERVISOR_TOKEN")
+        try: self.assertIn("Home Assistant", get("/ambiance")["probleme"])
+        finally: os.environ["SUPERVISOR_TOKEN"] = t
 if __name__ == "__main__": unittest.main()

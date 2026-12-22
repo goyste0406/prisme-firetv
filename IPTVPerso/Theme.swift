@@ -203,13 +203,13 @@ struct Clock: View {
 
 // MARK: - Barre du haut (logo · onglets · heure)
 
-enum AppTab: String, CaseIterable { case films, series, live, mine, search, settings }
+enum AppTab: String, CaseIterable { case home, films, series, live, mine, search, settings }
 
 final class Nav: ObservableObject {
     static let shared = Nav()
     @Published var tab: AppTab = {
         // Réglages › TV en direct : « Ouvrir prisme sur la TV en direct »
-        AppPrefs.openOnLive ? .live : AppTab(rawValue: UserDefaults.standard.string(forKey: "prisme.tab") ?? "") ?? .films
+        AppPrefs.openOnLive ? .live : AppPrefs.openOnHome ? .home : AppTab(rawValue: UserDefaults.standard.string(forKey: "prisme.tab") ?? "") ?? .films
     }() { didSet { UserDefaults.standard.set(tab.rawValue, forKey: "prisme.tab"); DiagLog.screen("onglet " + tab.rawValue) } }
     /// la sélection est dans la barre du haut (Retour y quitte prisme ; ailleurs, Retour y ramène d'abord)
     @Published var barFocused = false
@@ -218,6 +218,10 @@ final class Nav: ObservableObject {
     /// demande en cours : la barre la satisfait dès qu'elle est à l'écran (sur Films, Séries, Ma liste et Recherche
     /// la barre défile avec la page ; hors de l'écran, tvOS refuse d'y poser la sélection, il faut d'abord remonter)
     var wantBar = false
+    /// demandes venues de l'iPhone : titre à ouvrir ou à lire, recherche à afficher ; `epoch` referme ce qui est ouvert
+    @Published var remoteLink: URL?
+    @Published var remoteQuery: String?
+    @Published var epoch = 0
     /// 253 : rubrique des Réglages à ouvrir (anneau de chargement → « Accueils et notes », où se règlent les fiches)
     var openSettings: String?
     /// numéro de la dernière tentative : seule la plus récente peut clore la demande (la barre peut réapparaître tard)
@@ -259,7 +263,7 @@ struct TopBar: View {
     var body: some View {
         ZStack {
             HStack(spacing: 6) {
-                tab(.films, "Films"); tab(.series, "Séries"); tab(.live, "TV en direct"); tab(.mine, "Ma liste")
+                tab(.home, "Accueil"); tab(.films, "Films"); tab(.series, "Séries"); tab(.live, "TV en direct"); tab(.mine, "Ma liste")
                 icon(.search, "magnifyingglass"); icon(.settings, "gearshape.fill")
                 TopBarProfile()
                 // 253 : anneau de chargement du simulateur (.fcring), juste après l'avatar

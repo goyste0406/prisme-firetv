@@ -46,6 +46,8 @@ final class PiUpdate: ObservableObject {
         return [Debug.arg("prisme.debug.pi") ?? "", address, "homeassistant.local", "homeassistant"].compactMap(Self.base).filter { seen.insert($0).inserted }
     }
     private var found: URL?
+    /// adresses à essayer, celle qui a répondu d'abord (ambiance cinéma)
+    var bases: [URL] { [found].compactMap { $0 } + candidates.filter { $0 != found } }
 
     /// Cherche le Raspberry Pi et compare les versions.
     func check() async {

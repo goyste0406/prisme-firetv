@@ -79,26 +79,31 @@ enum NightLog {
 /// « Préviens-moi » sur un film pas encore chez le fournisseur (« Bientôt chez toi »).
 @MainActor
 enum FilmAlerts {
-    struct A: Codable, Equatable { var tmdb: Int; var title: String; var at: Date; var done: Bool = false }
+    struct A: Codable, Equatable {
+        var tmdb: Int; var title: String; var at: Date; var done: Bool = false
+        /// absents dans les alertes d'avant (films seulement)
+        var kind: String?; var year: Int?; var poster: String?; var found: String?; var foundAt: Date?
+        var sort: MediaKind { kind == "series" ? .series : .film }
+        var id: String { sort.rawValue + String(tmdb) }
+        init(tmdb: Int, title: String, at: Date, kind: String? = nil, year: Int? = nil, poster: String? = nil) {
+            self.tmdb = tmdb; self.title = title; self.at = at; self.kind = kind; self.year = year; self.poster = poster
+        }
+    }
     private static var key: String { ProfileStore.shared.key("prisme.film.alerts") }
     static var all: [A] {
         guard let d = UserDefaults.standard.data(forKey: key), let L = try? JSONDecoder().decode([A].self, from: d) else { return [] }
         return L
     }
-    private static func save(_ L: [A]) { if let d = try? JSONEncoder().encode(L) { UserDefaults.standard.set(d, forKey: key) } }
-    static func has(_ tmdb: Int) -> Bool { all.contains { $0.tmdb == tmdb && !$0.done } }
+    static func save(_ L: [A]) { if let d = try? JSONEncoder().encode(L) { UserDefaults.standard.set(d, forKey: key) } }
+    static func has(_ tmdb: Int, _ k: MediaKind = .film) -> Bool { all.contains { $0.tmdb == tmdb && $0.sort == k && !$0.done } }
     /// ajoute ou retire l'alerte ; renvoie vrai si elle est maintenant active
-    @discardableResult static func toggle(_ tmdb: Int, title: String) -> Bool {
+    @discardableResult static func toggle(_ tmdb: Int, title: String, kind: MediaKind = .film, year: Int = 0, poster: String = "") -> Bool {
         var L = all
-        if let i = L.firstIndex(where: { $0.tmdb == tmdb && !$0.done }) { L.remove(at: i); save(L); DataCount.write("alerte film retirée : " + title); return false }
-        L.append(A(tmdb: tmdb, title: title, at: Date())); save(L)
+        if let i = L.firstIndex(where: { $0.tmdb == tmdb && $0.sort == kind && !$0.done }) { L.remove(at: i); save(L); DataCount.write("alerte film retirée : " + title); return false }
+        L.removeAll { $0.tmdb == tmdb && $0.sort == kind }
+        L.append(A(tmdb: tmdb, title: title, at: Date(), kind: kind.rawValue, year: year, poster: poster)); save(L)
         DataCount.write("alerte film : " + title)
         return true
-    }
-    static func markDone(_ tmdb: Int) {
-        var L = all
-        for i in L.indices where L[i].tmdb == tmdb { L[i].done = true }
-        save(L)
     }
 }
 
@@ -206,14 +211,7 @@ enum NightBanner {
             }
         }
         // films « Préviens-moi » arrivés chez le fournisseur (même œuvre TMDB)
-        for a in FilmAlerts.all where !a.done {
-            let n = await Database.shared.read { db -> Int in
-                var c = 0
-                db.query("SELECT COUNT(*) FROM fiche WHERE kind='film' AND tmdb=?", [a.tmdb]) { r in c = r.int(0) }
-                return c
-            }
-            if n > 0 { named.append("🔔 " + a.title + " est arrivé"); FilmAlerts.markDone(a.tmdb) }
-        }
+        for a in await FilmAlerts.check(pids: pids) { named.append("🔔 " + a.title + " est arrivé") }
         // titres de Ma liste revenus chez le fournisseur (lot 2 : « Plus disponible »)
         for (id, title) in MineGoneLog.all {
             if await !MediaStore.items(ids: [id]).isEmpty { named.append("↩︎ " + title + " est de retour"); MineGoneLog.back(id) }

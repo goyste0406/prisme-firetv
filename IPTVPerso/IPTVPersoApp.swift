@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct IPTVPersoApp: App {
     @StateObject private var store = ProviderStore.shared
+    @AppStorage(WelcomeFlow.todoKey) private var welcome = false
 
     init() {
         // affiches et logos : 30 Mo en mémoire, 300 Mo sur le disque au plus (le plus ancien est supprimé d'abord)
@@ -12,14 +13,18 @@ struct IPTVPersoApp: App {
         DiagLog.start()
         ListFiles.purgeOld()
         Debug.legacySeedBeforeStores()
+        if Debug.arg("prisme.debug.welcome") != nil { UserDefaults.standard.set(true, forKey: WelcomeFlow.todoKey) }
     }
 
     var body: some Scene {
         WindowGroup {
             Group {
                 if store.providers.isEmpty || store.onboarding {
-                    AddProviderFlow(firstLaunch: true, close: { store.onboarding = false }, watchTV: { store.onboarding = false; Nav.shared.tab = .live })
+                    AddProviderFlow(firstLaunch: true, close: { welcome = true; Nav.shared.tab = .home; store.onboarding = false },
+                                    watchTV: { welcome = true; Nav.shared.tab = .live; store.onboarding = false })
                         .onAppear { store.onboarding = true }
+                } else if welcome {
+                    WelcomeFlow { welcome = false }
                 } else {
                     MainTabView()
                 }
@@ -58,6 +63,21 @@ struct MainTabView: View {
     var body: some View {
         mainBody
             .onOpenURL { openLink($0) }
+            .onChange(of: nav.remoteLink) { _, u in if let u { nav.remoteLink = nil; openLink(u) } }
+            .task { PhoneRemote.shared.resume() }
+            // « Préviens-moi » : titres attendus arrivés avec cette mise à jour du catalogue
+            .task(id: "\(store.catalogVersion)|\(profiles.current)") {
+                if let a = Debug.arg("prisme.debug.alert")?.split(separator: ":"), a.count == 3, let id = Int(a[1]), !FilmAlerts.all.contains(where: { $0.tmdb == id }) {
+                    FilmAlerts.toggle(id, title: String(a[2]), kind: a[0] == "film" ? .film : .series)     // simulateur de test
+                }
+                try? await Task.sleep(nanoseconds: 9_000_000_000)
+                guard !Task.isCancelled, !FilmAlerts.all.allSatisfy(\.done) else { return }
+                let pids = store.active.map(\.id)
+                await SearchIndex.shared.ensure(pids: pids, catalog: store.catalogVersion, fiches: FicheService.shared.version)
+                _ = await SearchIndex.shared.whenComplete()
+                let L = await FilmAlerts.check(pids: pids)
+                if let a = L.first { AppToast.shared.say("🔔 " + a.title + " est arrivé chez toi" + (L.count > 1 ? ", et \(L.count - 1) autre\(L.count > 2 ? "s" : "")" : ""), seconds: 8) }
+            }
             // lot 6 : la rangée du Top Shelf suit le profil, le catalogue et ce que tu regardes
             .onChange(of: profiles.version) { _, _ in TopShelfPublisher.schedule() }
             .onChange(of: profiles.current) { _, _ in TopShelfPublisher.schedule() }
@@ -65,7 +85,7 @@ struct MainTabView: View {
             .onChange(of: phase) { _, p in
                 if p == .background { TopShelfPublisher.schedule(after: 0) }
                 // retour dans prisme : catalogue, guide et fiches repris s'ils ont vieilli pendant la veille
-                if p == .active { store.refreshIfStale(); FicheService.shared.retryAfterError() }
+                if p == .active { store.refreshIfStale(); FicheService.shared.retryAfterError(); PhoneRemote.shared.resume() }
             }
             .overlay { if shelfPreview { ShelfPreviewScreen(close: { shelfPreview = false }) } }
             // 253 : actions d'une affiche (⏯) : J'aime, Je n'aime pas, Ma liste…
@@ -80,6 +100,7 @@ struct MainTabView: View {
                 PrismeBackground()
                 Group {
                     switch nav.tab {
+                    case .home: HomeAllView()
                     case .films: MediaHomeView(kind: .film)
                     case .series: MediaHomeView(kind: .series)
                     case .live: LiveHomeView()
@@ -88,7 +109,7 @@ struct MainTabView: View {
                     case .settings: ProvidersSettingsView()
                     }
                 }
-                .id("\(nav.tab.rawValue)|\(profiles.current)")
+                .id("\(nav.tab.rawValue)|\(profiles.current)|\(nav.epoch)")
                 // Retour depuis le contenu d'une page (rangées, grilles, colonne de la TV) : remonter d'abord à la barre
                 // du haut, comme les applications Apple ; Retour depuis la barre du haut quitte prisme (comportement tvOS)
                 .onExitCommand(perform: nav.barFocused ? nil : { nav.goToBar() })
@@ -208,7 +229,7 @@ struct MainTabView: View {
         }
         .task {
             // test du simulateur uniquement : onglet ou fiche demandés en argument de lancement
-            if let t = Debug.tab { nav.tab = ["films": .films, "series": .series, "live": .live, "mine": .mine, "search": .search, "settings": .settings][t] ?? nav.tab }
+            if let t = Debug.tab { nav.tab = ["home": .home, "films": .films, "series": .series, "live": .live, "mine": .mine, "search": .search, "settings": .settings][t] ?? nav.tab }
             guard let o = Debug.open else { return }
             for _ in 0..<120 {
                 if let it = await MediaStore.items(ids: [o]).first {

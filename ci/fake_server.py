@@ -74,6 +74,8 @@ FILMS = [
     ("Concrete Utopia", 2023, 130, 7.1, ["Drame", "Thriller"], None, 9),
 ]
 PI = {"n": 0, "fini": False}
+AMB = {"choisies": ["light.salon"], "film": 5, "pause": 30}
+AMBLOG = []
 KW = {"Wonder Woman": [(229266, "dc extended universe (dceu)"), (9715, "superhero")], "Aquaman": [(229266, "dc extended universe (dceu)"), (9715, "superhero")],
       "Spider-Man : No Way Home": [(180547, "marvel cinematic universe (mcu)"), (9715, "superhero"), (179430, "aftercreditsstinger")], "Spider-Man : Far From Home": [(180547, "marvel cinematic universe (mcu)"), (9715, "superhero")],
       "Spider-Man : Homecoming": [(180547, "marvel cinematic universe (mcu)"), (9715, "superhero")], "Wonder": [(818, "based on novel or book")],
@@ -647,7 +649,12 @@ class H(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError): pass
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path in ("/ambiance", "/ambiance/reglages") and self.headers.get("X-Prisme") == "1":
+            d = json.loads(body)
+            if self.path == "/ambiance": AMBLOG.append(d["etat"]); print("AMBIANCE", d["etat"], flush=True)
+            else: AMB.update(d)
+            return self.send(200, {"service": "prisme-maj"})
         if self.path == "/mettre-a-jour" and self.headers.get("X-Prisme") == "1":
             PI["n"] = 4; PI["fini"] = False
             return self.send(202, {"service": "prisme-maj", "etape": "preparation", "message": "Demande reçue par le Raspberry Pi."})
@@ -682,6 +689,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 res = [{"kind": "tv-episode", "collectionName": "Breaking Bad, Saison 1", "releaseDate": "2008-01-20T08:00:00Z", "previewUrl": APPLE_PREVIEW}]
             return self.send(200, {"resultCount": len(res), "results": res})
         # faux Raspberry Pi (« prisme · mises à jour ») : 3 réponses « installation », puis terminé
+        if p == "/ambiance": return self.send(200, {"service": "prisme-maj", **AMB, "lampes": [{"id": "light.salon", "nom": "Salon"}, {"id": "light.lampadaire", "nom": "Lampadaire"}]})
+        if p == "/ambiance/journal": return self.send(200, AMBLOG)
         if p == "/etat":
             n = PI["n"]
             if n > 0: PI["n"] = n - 1

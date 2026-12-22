@@ -47,6 +47,8 @@ enum AppPrefs {
 
     // MARK: TV en direct
     static var openOnLive: Bool { bool("openLive", false) }
+    /// à l'ouverture : l'accueil (sinon, la dernière page regardée). Les visites automatiques d'avant commencent sur Films.
+    static var openOnHome: Bool { Debug.demoServer == nil && bool("openHome", true) }
     /// délai avant de passer à la source suivante quand la chaîne ne démarre pas (0 = jamais)
     static var failover: Int { int("failover", 25) }
     static let failovers = [0, 5, 10, 20, 25]

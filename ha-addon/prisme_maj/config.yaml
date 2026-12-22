@@ -1,7 +1,7 @@
 name: "prisme · mises à jour"
 slug: "prisme_maj"
-description: "Le bouton « Mettre à jour » de prisme (Apple TV) : installe la nouvelle version avec Apple TV App Manager"
-version: "1.0.0"
+description: "Le bouton « Mettre à jour » de prisme (Apple TV) : installe la nouvelle version avec Apple TV App Manager, et baisse les lumières pendant un film"
+version: "1.1.0"
 url: "https://github.com/goyste0406/prisme-firetv"
 arch: [aarch64, amd64]
 startup: application
@@ -9,7 +9,8 @@ boot: auto
 init: false
 # réseau de la machine : Apple TV App Manager n'écoute que sur 127.0.0.1
 host_network: true
-homeassistant_api: false
+# ambiance cinéma : lire et régler les lampes choisies dans prisme
+homeassistant_api: true
 hassio_api: false
 webui: "http://[HOST]:8127/"
 watchdog: "http://[HOST]:8127/etat"
