@@ -246,6 +246,8 @@ enum PrefCatalog {
 /// (simulateur sa-opts : coche sur le choix actif, « conseillé » sur le choix recommandé).
 struct SpecRow: View {
     let spec: PrefSpec
+    /// première ligne du panneau : sélectionnée en arrivant des rubriques
+    var first = false
     var after: ((AnyHashable) -> Void)? = nil
     @ObservedObject var ui = PrefUI.shared
     @StateObject private var m = PrefsModel()
@@ -254,14 +256,14 @@ struct SpecRow: View {
         let open = ui.open == spec.id
         VStack(alignment: .leading, spacing: 6) {
             if spec.toggle {
-                PrefRow(title: spec.title, toggle: (spec.current as? Bool) ?? false, sub: spec.desc, modified: spec.modified, id: "sa-" + spec.id) {
+                PrefRow(title: spec.title, toggle: (spec.current as? Bool) ?? false, sub: spec.desc, modified: spec.modified, id: "sa-" + spec.id, first: first) {
                     let v = !((spec.current as? Bool) ?? false)
                     spec.set(v); after?(v)
                 }
             } else {
                 PrefRow(title: spec.title, value: spec.labels[spec.index], rec: spec.rec != nil && spec.current == spec.rec,
                         sub: spec.desc, icon: open ? "chevron.down" : "chevron.right", modified: spec.modified, id: "sa-" + spec.id,
-                        regain: ui.back == spec.id) {
+                        regain: ui.back == spec.id, first: first) {
                     withAnimation(.easeOut(duration: 0.2)) { ui.open = open ? nil : spec.id }
                 }
                 if open {

@@ -666,6 +666,8 @@ final class Visite: XCTestCase {
             relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", sec], wait: 14)
             shot("R-\(sec)")
             press(.right); shot("R-\(sec)-panneau")
+            // en arrivant des rubriques, la sélection va sur la première ligne utile
+            if let t = ["lang": "Version préférée", "play": "Qualité préférée", "live": "Ouvrir prisme sur la TV", "epg": "Téléchargement automatique", "homes": "Ouvrir prisme sur l'accueil", "par": "Code parental", "data": "Sauvegarde sur"][sec] { XCTAssertTrue(focused().contains(t), "\(sec) : \(focused())") }
             for k in 1...7 { press(.down); shot("R-\(sec)-bas-\(k)") }
         }
         // réglage changé (Lecture › saut) puis relu après relance
@@ -686,19 +688,21 @@ final class Visite: XCTestCase {
 
     func sauvegarde() {
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 14)
-        press(.right); press(.up, 14); press(.down); Thread.sleep(forTimeInterval: 1); shot("R3a-sauvegarde-ligne"); press(.select); Thread.sleep(forTimeInterval: 3); shot("R3-sauvegarde-code")
+        press(.right); Thread.sleep(forTimeInterval: 1); shot("R3a-sauvegarde-ligne"); XCTAssertTrue(focused().contains("Sauvegarde sur"), focused()); press(.select); Thread.sleep(forTimeInterval: 3); shot("R3-sauvegarde-code")
         let addr = backupAddress()
         attach("adresse-sauvegarde", addr.isEmpty ? "introuvable · textes : " + app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label).joined(separator: " | ") : addr)
+        XCTAssertFalse(addr.isEmpty, "adresse de la sauvegarde introuvable")
         guard !addr.isEmpty, let u = URL(string: addr + "/prisme-sauvegarde.json") else { return }
         let sem = DispatchSemaphore(value: 0)
         var backup = Data()
         URLSession.shared.dataTask(with: u) { d, r, e in backup = d ?? Data(); self.attach("sauvegarde-recue", "\((r as? HTTPURLResponse)?.statusCode ?? 0) · \(backup.count) octets \(e?.localizedDescription ?? "")"); sem.signal() }.resume()
         _ = sem.wait(timeout: .now() + 15)
+        XCTAssertGreaterThan(backup.count, 200, "sauvegarde reçue vide")
         if let o = try? JSONSerialization.jsonObject(with: backup) as? [String: Any] { attach("sauvegarde-contenu", "profils \(o["profiles"] ?? "?") · appareil \(o["device"] ?? "?") · date \(o["date"] ?? "?")") }
         Thread.sleep(forTimeInterval: 2); shot("R3b-sauvegarde-telechargee")
         // Ma liste vidée (donnees.txt le montre), puis la sauvegarde est renvoyée et doit la rétablir
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "data", "-prisme.debug.wipeFavs", "1"], wait: 14)
-        press(.right); press(.up, 14); press(.down); press(.select); Thread.sleep(forTimeInterval: 3); shot("R3c-code-apres-vidage")
+        press(.right); press(.select); Thread.sleep(forTimeInterval: 3); shot("R3c-code-apres-vidage")
         let a2 = backupAddress(); let addr2 = a2.isEmpty ? addr : a2
         attach("adresse-apres-vidage", addr2)
         var r = URLRequest(url: URL(string: addr2)!); r.httpMethod = "POST"; r.httpBody = backup
@@ -708,12 +712,12 @@ final class Visite: XCTestCase {
             if let html = String(data: d ?? Data(), encoding: .utf8), let h = html.range(of: "<h3>") { page = String(html[h.upperBound...].prefix(40)) }
             self.attach("renvoi-sauvegarde", "\((resp as? HTTPURLResponse)?.statusCode ?? 0) · \(backup.count) octets envoyés · réponse « \(page) » \(err?.localizedDescription ?? "")"); sem2.signal() }.resume()
         _ = sem2.wait(timeout: .now() + 15)
-        Thread.sleep(forTimeInterval: 3); shot("R4-restaurer-confirmation")
+        Thread.sleep(forTimeInterval: 3); shot("R4-restaurer-confirmation"); XCTAssertTrue(focused().contains("Restaurer"), "sauvegarde renvoyée, non proposée : " + focused())
         press(.select); Thread.sleep(forTimeInterval: 2); shot("R4b-restauree")
         relaunch(["-prisme.debug.tab", "mine"], wait: 20); shot("R5-ma-liste-apres-restauration")
         // annuler la dernière restauration (remet Ma liste vidée)
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 14)
-        press(.right); press(.up, 14); press(.down, 4); shot("R6-annuler-ligne"); press(.select); press(.select); Thread.sleep(forTimeInterval: 2); shot("R6b-annulee")
+        press(.right); press(.down, 3); shot("R6-annuler-ligne"); XCTAssertTrue(focused().contains("Annuler la dernière"), focused()); press(.select); press(.select); Thread.sleep(forTimeInterval: 2); shot("R6b-annulee")
         relaunch(["-prisme.debug.tab", "mine"], wait: 20); shot("R7-ma-liste-apres-annulation")
     }
 
@@ -765,7 +769,7 @@ final class Visite: XCTestCase {
     /// 1.8 phase 0 — envoi vers une autre Apple TV : un 2e simulateur (lancé par le workflow) est en réception.
     func envoi() {
         relaunch(["-prisme.debug.profiles", "2", "-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 20)
-        press(.right); press(.up, 14); press(.down, 3); shot("E1-ligne-envoyer"); press(.select)
+        press(.right); press(.down, 2); shot("E1-ligne-envoyer"); press(.select)
         Thread.sleep(forTimeInterval: 12); shot("E2-apple-tv-trouvees")
         press(.down); shot("E3-pret"); press(.select)
         Thread.sleep(forTimeInterval: 8); shot("E4-envoye")

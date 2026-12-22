@@ -131,7 +131,7 @@ struct LangPanel: View {
         PrefHeader(title: "Langues et sous-titres", cat: "lang")
         SubPreview(size: AppPrefs.subSize, back: AppPrefs.subBack, color: AppPrefs.subColor)
         PrefRow(title: "Version préférée (\(ps.me.name))", value: Profile.langNames[ps.me.lang] ?? ps.me.lang,
-                sub: "La version (VFF, VF, VOSTFR…) se règle par profil : OK pour régler celle de \(ps.me.name).", id: "sa-lang") {
+                sub: "La version (VFF, VF, VOSTFR…) se règle par profil : OK pour régler celle de \(ps.me.name).", id: "sa-lang", first: true) {
             ProfileUI.shared.editProfile = ps.current
         }
         ForEach(PrefCatalog.of("lang")) { SpecRow(spec: $0) }
@@ -165,7 +165,7 @@ struct PlayPanel: View {
     var body: some View {
         let _ = m.tick
         PrefHeader(title: "Lecture et image", cat: "play")
-        SpecRow(spec: PrefCatalog.spec("maxQ")!)
+        SpecRow(spec: PrefCatalog.spec("maxQ")!, first: true)
         PrefInfo(title: "Moteur de lecture", value: "VLC · lit MKV, AVI, MP4 et les flux en direct")
         ForEach(PrefCatalog.of("play").filter { $0.id != "maxQ" }) { SpecRow(spec: $0) }
     }
@@ -181,7 +181,7 @@ struct LivePanel: View {
     var body: some View {
         let _ = m.tick
         PrefHeader(title: "TV en direct", cat: "live")
-        ForEach(["openLive", "lbest", "startAsk", "bgv", "failover"], id: \.self) { SpecRow(spec: PrefCatalog.spec($0)!) }
+        ForEach(["openLive", "lbest", "startAsk", "bgv", "failover"], id: \.self) { SpecRow(spec: PrefCatalog.spec($0)!, first: $0 == "openLive") }
         // simulateur : sources mémorisées (« Oublier »), sinon une ligne qui explique quand elles apparaissent
         if mem.direct.isEmpty {
             PrefInfo(title: "Sources mémorisées", value: "Aucune")
@@ -220,7 +220,7 @@ struct EPGPanel: View {
     var body: some View {
         let _ = m.tick
         PrefHeader(title: "Guide TV", cat: "epg")
-        SpecRow(spec: PrefCatalog.spec("epgAuto")!)
+        SpecRow(spec: PrefCatalog.spec("epgAuto")!, first: true)
         PrefRow(title: "Actualiser l'EPG maintenant", value: store.guideBusy ? "en cours…" : "dernière mise à jour : " + (store.guideLast == .distantPast ? "—" : Fmt.dateTime(store.guideLast)),
                 sub: "Retélécharge le guide de tes fournisseurs.", id: "sa-epgnow") {
             store.refreshGuide()
@@ -243,7 +243,7 @@ struct HomesPanel: View {
     var body: some View {
         let _ = m.tick
         PrefHeader(title: "Accueils et notes", cat: "homes")
-        SpecRow(spec: PrefCatalog.spec("openHome")!)
+        SpecRow(spec: PrefCatalog.spec("openHome")!, first: true)
         PrefRow(title: "Revoir les trois questions du départ", sub: "Langue, qualité d'image et chaînes préférées.", id: "sa-welcome") { UserDefaults.standard.set(true, forKey: WelcomeFlow.todoKey) }
         PrefGroup(title: "Fiches en arrière-plan")
         SpecRow(spec: PrefCatalog.spec("ficheMode")!) { v in
@@ -320,7 +320,7 @@ struct ParentalPanel: View {
         let _ = m.tick
         PrefHeader(title: "Contrôle parental", cat: "par")
         PrefInfo(title: "Contenus pour adultes", value: "jamais chargés, quel que soit le profil")
-        PrefRow(title: "Code parental", value: AppPrefs.parentalCode == nil ? "aucun" : "défini · OK pour changer", sub: "4 chiffres, demandés pour entrer dans les Réglages quand ils sont verrouillés.") { editing = true }
+        PrefRow(title: "Code parental", value: AppPrefs.parentalCode == nil ? "aucun" : "défini · OK pour changer", sub: "4 chiffres, demandés pour entrer dans les Réglages quand ils sont verrouillés.", first: true) { editing = true }
         if editing {
             HStack(spacing: 16) {
                 SecureField("Nouveau code (4 chiffres)", text: $code).keyboardType(.numberPad).frame(maxWidth: 500)
@@ -413,7 +413,7 @@ struct DataPanel: View {
             PrefRow(title: "Ne pas restaurer", icon: "xmark") { closeRestore() }
         }
         PrefRow(title: "Sauvegarde sur l'iPhone", value: show == "phone" ? "code affiché" : "",
-                sub: "Scanne le code avec l'iPhone : télécharge la sauvegarde (profils, Ma liste, reprises, goûts, réglages, fournisseurs) ou renvoie-en une à restaurer.") {
+                sub: "Scanne le code avec l'iPhone : télécharge la sauvegarde (profils, Ma liste, reprises, goûts, réglages, fournisseurs) ou renvoie-en une à restaurer.", first: phone.received == nil && inbox.received == nil) {
             show = show == "phone" ? "" : "phone"
         }
         if show == "phone" { qrBlock(phone) }
