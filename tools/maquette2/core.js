@@ -7,10 +7,10 @@ const strip = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCas
 const KN = { f: ["film", "films"], s: ["série", "séries"], l: ["chaîne", "chaînes"] };
 
 /* ---------- réglages et profil : dans ce navigateur ---------- */
-const LSK = "prisme-m2"; const U = { tab: "films", ideas: {}, fav: [], prog: {}, size: 1, provs: [], seenAt: 0, qual: {} };
+const LSK = "prisme-m2"; const U = { tab: "accueil", ideas: {}, fav: [], prog: {}, size: 1, provs: [], seenAt: 0, qual: {} };
 try { Object.assign(U, JSON.parse(localStorage.getItem(LSK) || "{}")) } catch (e) { }
 const save = () => { try { localStorage.setItem(LSK, JSON.stringify(U)) } catch (e) { } };
-const on = id => U.ideas[id] ?? !!IDEAS.find(i => i.id === id).on;
+const on = id => U.ideas[id] ?? !!(IDEAS.find(i => i.id === id) || {}).on;
 
 /* ---------- gros catalogues : IndexedDB ---------- */
 const idb = (() => { let p; const open = () => p = p || new Promise((ok, ko) => { try { const r = indexedDB.open("prisme-m2", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error) } catch (e) { ko(e) } });

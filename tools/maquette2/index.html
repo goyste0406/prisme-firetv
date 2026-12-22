@@ -8,10 +8,13 @@
 <div id="stage"><div id="tvw"><div id="tv"><div id="scr"><div id="bg"></div><div id="view"></div><div id="bar"></div><div id="layer"></div><div id="toast" role="status"></div></div></div><button id="shut" type="button">Fermer</button></div>
 <div id="rem" role="group" aria-label="Télécommande"><div class="ring2"><button data-k="up" aria-label="Haut"></button><button data-k="left" aria-label="Gauche"></button><button data-k="ok" aria-label="Valider">OK</button><button data-k="right" aria-label="Droite"></button><button data-k="down" aria-label="Bas"></button></div><div class="rb"><button data-k="back">Retour</button><button data-k="home">Accueil</button><button data-k="play">Lecture</button><button data-k="mic">Chercher</button><button id="bigb">Agrandir</button></div></div></div>
 <p class="hint">Touche directement l'écran, ou utilise la télécommande. Au clavier : flèches, Entrée, Échap.</p>
-<nav id="tabs" class="scroll" role="tablist"><button role="tab" id="t-idees" aria-controls="p-idees">Améliorations</button><button role="tab" id="t-prov" aria-controls="p-prov">Fournisseurs</button><button role="tab" id="t-tmdb" aria-controls="p-tmdb">Fiches TMDB</button></nav>
+<p id="lampes" role="status"></p>
+<nav id="tabs" class="scroll" role="tablist"><button role="tab" id="t-idees" aria-controls="p-idees">Améliorations</button><button role="tab" id="t-tel" aria-controls="p-tel">iPhone</button><button role="tab" id="t-prov" aria-controls="p-prov">Fournisseurs</button><button role="tab" id="t-tmdb" aria-controls="p-tmdb">Fiches TMDB</button></nav>
 
-<section id="p-idees" role="tabpanel"><h2>Que veux-tu ajouter ?</h2><p>Allume ou coupe une idée : la télé change aussitôt. Donne ton avis, je le retrouve ici quand on reprend le travail.</p><div id="ideas"></div>
+<section id="p-idees" role="tabpanel"><h2>Ce qui change dans prisme</h2><p>Allume ou coupe une idée : la télé change aussitôt. Donne ton avis, je le retrouve ici quand on reprend le travail.</p><div id="ideas"></div>
 <h3>Ton idée ou ton changement</h3><textarea id="idee" rows="3" placeholder="Exemple : dans TV en direct, je voudrais voir les matchs du soir en premier"></textarea><div class="ln"><button id="addidee" class="pri" type="button">Enregistrer mon idée</button><span id="idst" role="status"></span></div><ul id="mesidees"></ul></section>
+
+<section id="p-tel" role="tabpanel" hidden><h2>Ton iPhone comme télécommande</h2><p>Voici la page qui s'ouvre sur l'iPhone. Cherche un titre, puis envoie-le à la télé juste au-dessus.</p><div class="tel"><label for="telq">Chercher un film ou une série</label><input id="telq" type="search" autocomplete="off" placeholder="Interstellar"><div class="ln"><button id="telgo" type="button">Afficher la recherche sur la télé</button></div><ul id="telr"></ul></div></section>
 
 <section id="p-prov" role="tabpanel" hidden><h2>Ajouter ton fournisseur</h2>
 <p>Une page web ne peut pas se connecter à ton fournisseur : tu télécharges sa liste, puis tu la choisis ici. Le catalogue est ensuite enregistré, même très gros.</p>
@@ -23,5 +26,5 @@
 <section id="p-tmdb" role="tabpanel" hidden><h2>Fiches TMDB enregistrées</h2><div id="tm"></div></section>
 </main>
 <footer>Données et images des films et séries : TMDB. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Les programmes télé affichés sont inventés.</footer>
-<script src="demo.js"></script><script src="core.js"></script><script src="ui.js"></script><script src="atelier.js"></script>
+<script src="demo.js"></script><script src="core.js"></script><script src="ui.js"></script><script src="nouveau.js"></script><script src="atelier.js"></script>
 </body></html>

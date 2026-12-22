@@ -12,3 +12,11 @@ Reçoit l'ordre du bouton **Réglages › Mise à jour de prisme › Mettre à j
 - Seule la version publiée sur GitHub (`appletv-latest`) peut être installée : un appareil du Wi-Fi ne peut rien installer d'autre.
 - La signature de 7 jours reste renouvelée par Apple TV App Manager, chaque nuit si besoin.
 - `mise_a_jour_la_nuit` : installe aussi les nouvelles versions sans rien demander, entre 3 h 40 et 4 h 20.
+
+## Ambiance cinéma
+
+Dans prisme : **Réglages › iPhone et maison › Ambiance cinéma**. prisme prévient le Pi quand un film démarre, se met en pause ou se termine ; l'application « prisme · mises à jour » règle alors les lampes par Home Assistant.
+
+- Seules les lampes que tu as choisies, et **déjà allumées**, sont baissées. À la fin, elles reviennent comme avant.
+- Les lampes doivent déjà être connues de Home Assistant.
+- Si le Pi est éteint, le film se lance normalement, sans l'ambiance.
