@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 import SwiftUI
@@ -8,29 +9,37 @@ import SwiftUI
 //  • sauvegarde sur l'iPhone : l'Apple TV ouvre une petite page sur le Wi-Fi (même principe que l'ajout de fournisseur) ;
 //    l'iPhone y télécharge la sauvegarde, ou y renvoie une sauvegarde à restaurer ;
 //  • synchronisation entre Apple TV : l'une se met « en réception » (visible sur le Wi-Fi), l'autre lui envoie ses données.
-// Contenu : profils, Ma liste, reprises et historique, goûts, réglages, fournisseurs (avec leurs mots de passe).
+// Contenu : profils, Ma liste, reprises et historique, goûts, réglages, fournisseurs. Leurs mots de passe ne circulent
+// jamais en clair : voir BackupSeal.
 // Pas le catalogue ni les fiches : ils se rechargent depuis les fournisseurs et TMDB.
 // Une restauration remplace les données de cette Apple TV : elle est toujours confirmée sur la TV, et une copie des
 // données d'avant est gardée sur l'Apple TV (« Annuler la dernière restauration »).
 
 enum Backup {
     /// clés jamais copiées : propres à cet appareil ou recalculées
-    private static let skip: Set<String> = ["prisme.tab", "prisme.xfr.last", "prisme.guide.last"]
+    private static let skip: Set<String> = ["prisme.tab", "prisme.xfr.last", "prisme.guide.last", BackupSeal.defaultsKey, WatchJournal.reloadKey]
     /// réglages de test (arguments de lancement du simulateur) : jamais sauvegardés ni restaurés
     private static func kept(_ k: String) -> Bool { k.hasPrefix("prisme.") && !k.hasPrefix("prisme.debug.") && !skip.contains(k) }
     private static let undoFile = AppFile(name: "prisme-avant-restauration.json", first: .documentDirectory)
 
-    /// Données de PRISME sous forme de fichier JSON (lisible, une sauvegarde par fichier).
-    @MainActor static func export() -> Data {
+    /// Données de PRISME sous forme de fichier JSON. `code` : mots de passe chiffrés avec ce code ; nil : en clair
+    /// (copie gardée sur cette Apple TV pour annuler, ou envoi déjà chiffré vers une autre Apple TV).
+    @MainActor static func export(code: String?) -> Data {
         var keys: [String: Any] = [:]
         for (k, v) in UserDefaults.standard.dictionaryRepresentation() where kept(k) { keys[k] = v }
+        // trousseau indisponible : un mot de passe peut encore être dans la liste des fournisseurs → retiré d'ici
+        if code != nil, let d = keys["prisme.providers"] as? Data, var list = try? JSONDecoder().decode([Provider].self, from: d) {
+            for i in list.indices { list[i].password = ""; list[i].pwKeychain = true }
+            keys["prisme.providers"] = try? JSONEncoder().encode(list)
+        }
         let plist = (try? PropertyListSerialization.data(fromPropertyList: keys, format: .binary, options: 0)) ?? Data()
         // mots de passe des fournisseurs (gardés dans le trousseau, donc absents des réglages)
         var pw: [String: String] = [:]
         for p in ProviderStore.shared.providers { pw[p.id] = p.password }
-        let o: [String: Any] = ["prisme": 1, "app": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+        var o: [String: Any] = ["prisme": 1, "app": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
                                 "date": ISO8601DateFormatter().string(from: Date()), "device": UIDevice.current.name,
-                                "profiles": ProfileStore.shared.profiles.map(\.name), "data": plist.base64EncodedString(), "pw": pw]
+                                "profiles": ProfileStore.shared.profiles.map(\.name), "data": plist.base64EncodedString()]
+        if let code { o["pwbox"] = (try? JSONSerialization.data(withJSONObject: pw)).flatMap { BackupSeal.seal($0, code: code) } } else { o["pw"] = pw }
         return (try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted])) ?? Data()
     }
 
@@ -43,15 +52,25 @@ enum Backup {
     }
 
     /// Remplace les données de cette Apple TV par la sauvegarde (copie des données d'avant gardée pour annuler).
-    @MainActor static func restore(_ s: Summary) -> Bool {
+    enum Outcome { case done, needsCode, failed }
+
+    /// `code` : essayé pour ouvrir les mots de passe ; nil : restaurer sans eux (à ressaisir dans Fournisseurs).
+    @MainActor static func restore(_ s: Summary, code: String?) -> Outcome {
         guard let o = try? JSONSerialization.jsonObject(with: s.raw) as? [String: Any], let b64 = o["data"] as? String, let plist = Data(base64Encoded: b64),
-              let keys = try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any] else { return false }
-        undoFile.write(export())
+              let keys = try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any] else { return .failed }
+        // rien n'est touché tant que les mots de passe ne sont pas ouverts
+        var pw = (o["pw"] as? [String: String]) ?? [:]
+        if let box = o["pwbox"] as? [String: Any], let code {
+            guard let d = BackupSeal.open(box, code: code), let m = try? JSONSerialization.jsonObject(with: d) as? [String: String] else { return .needsCode }
+            pw = m
+        }
+        undoFile.write(export(code: nil))
         let ud = UserDefaults.standard
         for k in ud.dictionaryRepresentation().keys where kept(k) { ud.removeObject(forKey: k) }
         for (k, v) in keys where kept(k) { ud.set(v, forKey: k) }
+        if keys[WatchJournal.copyKey] != nil { ud.set(true, forKey: WatchJournal.reloadKey) }
         var refused: [String: String] = [:]
-        for (id, p) in (o["pw"] as? [String: String]) ?? [:] where !p.isEmpty && !Keychain.set(p, for: id) { refused[id] = p }
+        for (id, p) in pw where !p.isEmpty && !Keychain.set(p, for: id) { refused[id] = p }
         // trousseau indisponible : le mot de passe reste dans la liste des fournisseurs (rangé dans le trousseau au
         // prochain lancement), au lieu d'être perdu
         if !refused.isEmpty, let d = ud.data(forKey: "prisme.providers"), var list = try? JSONDecoder().decode([Provider].self, from: d) {
@@ -59,13 +78,13 @@ enum Backup {
             if let d2 = try? JSONEncoder().encode(list) { ud.set(d2, forKey: "prisme.providers") }
         }
         ud.synchronize()
-        return true
+        return .done
     }
 
     static var canUndo: Bool { undoFile.exists }
     @MainActor static func undo() -> Bool {
         guard let d = undoFile.read(), let s = read(d) else { return false }
-        let ok = restore(s)
+        let ok = restore(s, code: nil) == .done
         undoFile.remove()
         return ok
     }
@@ -127,7 +146,11 @@ final class BackupLink: ObservableObject {
     let mode: Mode
     init(mode: Mode) { self.mode = mode }
 
-    var qr: UIImage? { address.flatMap { PhonePairing.qrImage($0) } }
+    /// clé de cet envoi, pour une autre Apple TV (nouvelle à chaque mise en réception)
+    private let key = Curve25519.KeyAgreement.PrivateKey()
+    private var misses = 0
+    /// code des mots de passe : après « # », le navigateur de l'iPhone le garde pour lui et ne l'envoie jamais sur le réseau
+    var qr: UIImage? { address.flatMap { PhonePairing.qrImage($0 + "#" + BackupSeal.myCode) } }
 
     func start() {
         guard listener == nil else { return }
@@ -137,7 +160,8 @@ final class BackupLink: ObservableObject {
             params.allowLocalEndpointReuse = true
             let l = try NWListener(using: params, on: 0)
             // en réception : visible des autres Apple TV de la maison (Bonjour)
-            if mode == .receive { l.service = NWListener.Service(name: "prisme · " + UIDevice.current.name, type: "_prisme._tcp") }
+            if mode == .receive { l.service = NWListener.Service(name: "prisme · " + UIDevice.current.name, type: "_prisme._tcp",
+                                                                        txtRecord: NWTXTRecord(["pk": key.publicKey.rawRepresentation.base64EncodedString()])) }
             l.newConnectionHandler = { [weak self] c in self?.handle(c) }
             l.stateUpdateHandler = { [weak self] st in
                 Task { @MainActor in
@@ -178,8 +202,11 @@ final class BackupLink: ObservableObject {
         let fromTV = mode == .receive && method == "POST" && path == "/sync"
         if !path.hasPrefix("/" + token) && !fromTV {
             data = Data(BackupLink.page("Code périmé", "Affiche à nouveau le code sur ta TV.", form: false).utf8)
+            // adresses essayées au hasard par un autre appareil du Wi-Fi : la page se ferme
+            misses += 1
+            if misses > 30 { stop(); failed = "Page fermée : trop d'adresses incorrectes. Quitte cette rubrique et recommence." }
         } else if method == "POST" {
-            if let s = Backup.read(body) {
+            if let s = Backup.read(fromTV ? BackupSeal.unwrap(body, with: key) ?? body : body) {
                 received = s
                 DataCount.write("sauvegarde reçue par le Wi-Fi (\(body.count) octets)")
                 data = Data(BackupLink.page("Envoyé à la TV ✓", "Regarde ta TV : confirme la restauration avec la télécommande.", form: false).utf8)
@@ -201,7 +228,7 @@ final class BackupLink: ObservableObject {
             data = Data(DiagLog.text.utf8); type = "text/plain; charset=utf-8"
             extra = "Content-Disposition: attachment; filename=\"prisme-journal.txt\"\r\n"
         } else if path.hasSuffix("/prisme-sauvegarde.json") {
-            data = Backup.export(); type = "application/json"
+            data = Backup.export(code: BackupSeal.myCode); type = "application/json"
             extra = "Content-Disposition: attachment; filename=\"prisme-sauvegarde-\(Fmt.date(Date()).replacingOccurrences(of: " ", with: "-")).json\"\r\n"
             downloads += 1
         } else {
@@ -240,7 +267,8 @@ final class BackupLink: ObservableObject {
         let head = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>prisme</title><style>\(css)</style><div class=w><h3>\(title)</h3>"
         guard form else { return head + "<p>\(msg)</p></div>" }
         return head + """
-        <div class=card><b>Garder une copie sur l'iPhone</b><p>Profils, Ma liste, reprises, goûts, réglages et fournisseurs (avec leurs mots de passe : range ce fichier en lieu sûr, par exemple dans Fichiers › Sur mon iPhone).</p>
+        <div class=card><b>Garder une copie sur l'iPhone</b><p>Profils, Ma liste, reprises, goûts, réglages et fournisseurs. Les mots de passe sont chiffrés.</p>
+        <p id=k hidden>Note ce code : <b id=kc></b><br>Il te sera demandé pour restaurer sur une autre Apple TV ou après une réinstallation.</p>
         <a class=go href="prisme-sauvegarde.json" download>Télécharger la sauvegarde</a></div>
         <div class=card><b>Liste des chaînes</b><p>Noms des chaînes et de leurs catégories chez tes fournisseurs (sans adresse ni mot de passe), pour régler le regroupement des chaînes en double.</p>
         <a class=go href="prisme-chaines.txt" download>Télécharger la liste</a></div>
@@ -248,7 +276,8 @@ final class BackupLink: ObservableObject {
         <a class=go href="prisme-journal.txt" download>Télécharger le journal</a></div>
         <div class=card><b>Restaurer une sauvegarde</b><p>Choisis un fichier « prisme-sauvegarde… .json ». La TV te demandera de confirmer : ses données actuelles seront remplacées (une copie est gardée pour annuler).</p>
         <input type=file id=f accept=".json,application/json"><button class=go id=b>Envoyer à la TV</button><p id=m></p></div></div>
-        <script>b.onclick=async()=>{const x=f.files[0];if(!x){m.textContent='Choisis d\\'abord un fichier.';return}
+        <script>if(/^#[A-Z0-9]{10}$/.test(location.hash)){kc.textContent=location.hash.slice(1,6)+'-'+location.hash.slice(6);k.hidden=false}
+        b.onclick=async()=>{const x=f.files[0];if(!x){m.textContent='Choisis d\\'abord un fichier.';return}
         m.textContent='Envoi…';const r=await fetch(location.pathname,{method:'POST',body:await x.text()});document.open();document.write(await r.text());document.close()}</script>
         """
     }
@@ -257,7 +286,7 @@ final class BackupLink: ObservableObject {
 /// Envoi vers une autre Apple TV : recherche des Apple TV « en réception » sur le Wi-Fi, puis envoi de la sauvegarde.
 @MainActor
 final class TVSender: ObservableObject {
-    struct Peer: Identifiable, Hashable { let name: String; let endpoint: NWEndpoint; var id: String { name } }
+    struct Peer: Identifiable, Hashable { let name: String; let endpoint: NWEndpoint; let key: Data?; var id: String { name } }
     @Published private(set) var peers: [Peer] = []
     @Published var state: String?
     private var browser: NWBrowser?
@@ -265,10 +294,14 @@ final class TVSender: ObservableObject {
 
     func start() {
         guard browser == nil else { return }
-        let b = NWBrowser(for: .bonjour(type: "_prisme._tcp", domain: nil), using: .tcp)
+        let b = NWBrowser(for: .bonjourWithTXTRecord(type: "_prisme._tcp", domain: nil), using: .tcp)
         b.browseResultsChangedHandler = { [weak self] res, _ in
             let L = res.compactMap { r -> Peer? in
-                if case let .service(name, _, _, _) = r.endpoint { return Peer(name: name, endpoint: r.endpoint) }
+                if case let .service(name, _, _, _) = r.endpoint {
+                    var pk: Data?
+                    if case let .bonjour(txt) = r.metadata { pk = txt["pk"].flatMap { Data(base64Encoded: $0) } }
+                    return Peer(name: name, endpoint: r.endpoint, key: pk)
+                }
                 return nil
             }.sorted { $0.name < $1.name }
             Task { @MainActor in self?.peers = L }
@@ -280,8 +313,11 @@ final class TVSender: ObservableObject {
 
     /// Envoie la sauvegarde à l'Apple TV choisie (qui demande confirmation de son côté).
     func send(to p: Peer) {
+        guard let k = p.key, let payload = BackupSeal.wrap(Backup.export(code: nil), to: k) else {
+            state = "« \(p.name) » a une ancienne version de prisme : mets-la à jour pour un envoi chiffré."
+            return
+        }
         state = "Envoi à « \(p.name) »…"
-        let payload = Backup.export()
         let c = NWConnection(to: p.endpoint, using: .tcp)
         c.stateUpdateHandler = { [weak self] st in
             switch st {

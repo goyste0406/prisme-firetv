@@ -365,6 +365,22 @@ struct DataPanel: View {
     @State private var dbSize: Int64 = 0
     @State private var done: String?
     @State private var undoConfirm = false
+    /// sauvegarde faite avec le code d'une autre Apple TV (ou d'avant une réinstallation) : code demandé
+    @State private var askCode = false
+    @State private var typed = ""
+    @State private var wrong = false
+
+    private func restore(_ r: Backup.Summary, code: String?) {
+        switch Backup.restore(r, code: code) {
+        case .needsCode: wrong = askCode; askCode = true; return
+        case .done: done = Self.restartMsg
+        case .failed: done = "Restauration impossible."
+        }
+        closeRestore(); show = ""
+        DataCount.write("restauration confirmée sur la TV")
+    }
+    private func closeRestore() { phone.received = nil; inbox.received = nil; askCode = false; typed = ""; wrong = false }
+
     var body: some View {
         // les lignes sont regroupées : la fenêtre « Restaurer cette sauvegarde ? » et le suivi des codes s'appliquent
         // au panneau entier (posés sur la dernière ligne seule, la fenêtre ne s'ouvrait pas sur la TV)
@@ -379,12 +395,16 @@ struct DataPanel: View {
                 Text("Sauvegarde du \(r.date) (\(r.device)) · profils : \(r.profiles.joined(separator: ", ")).").font(P.font(21)).foregroundStyle(P.dim)
                 Text("Les profils, Ma liste, les reprises, les goûts, les réglages et les fournisseurs de cette Apple TV seront remplacés. Une copie de ceux d'aujourd'hui est gardée pour annuler.").font(P.font(20)).foregroundStyle(P.faint)
             }.padding(.horizontal, 22)
-            PrefRow(title: "Restaurer", icon: "arrow.counterclockwise", grab: true) {
-                done = Backup.restore(r) ? Self.restartMsg : "Restauration impossible."
-                phone.received = nil; inbox.received = nil; show = ""
-                DataCount.write("restauration confirmée sur la TV")
+            if askCode {
+                Text(wrong ? "Ce code n'ouvre pas la sauvegarde. Vérifie-le." : "Entre le code noté lors de la sauvegarde (10 lettres et chiffres) pour retrouver aussi les mots de passe.")
+                    .font(P.font(21)).foregroundStyle(wrong ? P.gold : P.dim).padding(.horizontal, 22)
+                TextField("Code de la sauvegarde", text: $typed).font(P.font(27)).autocorrectionDisabled().frame(maxWidth: 700).padding(.horizontal, 22)
+                PrefRow(title: "Restaurer avec ce code", icon: "arrow.counterclockwise") { restore(r, code: typed) }
+                PrefRow(title: "Restaurer sans les mots de passe", sub: "Tu les saisiras à nouveau dans Fournisseurs.", icon: "key.slash") { restore(r, code: nil) }
+            } else {
+                PrefRow(title: "Restaurer", icon: "arrow.counterclockwise", grab: true) { restore(r, code: BackupSeal.myCode) }
             }
-            PrefRow(title: "Ne pas restaurer", icon: "xmark") { phone.received = nil; inbox.received = nil }
+            PrefRow(title: "Ne pas restaurer", icon: "xmark") { closeRestore() }
         }
         PrefRow(title: "Sauvegarde sur l'iPhone", value: show == "phone" ? "code affiché" : "",
                 sub: "Scanne le code avec l'iPhone : télécharge la sauvegarde (profils, Ma liste, reprises, goûts, réglages, fournisseurs) ou renvoie-en une à restaurer.") {
@@ -449,7 +469,7 @@ struct DataPanel: View {
                 guard let r, Debug.demoServer != nil, let n = Debug.arg("prisme.debug.acceptAfter").flatMap(Double.init) else { return }
                 DataCount.write("sauvegarde reçue de \(r.device) (\(r.profiles.joined(separator: ", ")))")
                 DispatchQueue.main.asyncAfter(deadline: .now() + n) {
-                    done = Backup.restore(r) ? Self.restartMsg : "Restauration impossible."
+                    done = Backup.restore(r, code: BackupSeal.myCode) == .done ? Self.restartMsg : "Restauration impossible."
                     inbox.received = nil
                     DataCount.write("restauration acceptée")
                 }
@@ -463,6 +483,8 @@ struct DataPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(l.failed ?? (l.address == nil ? "Préparation…" : "Scanne ce code avec l'appareil photo de l'iPhone (même Wi-Fi).")).font(P.font(22))
                 if let a = l.address { Text(a).font(P.font(19)).foregroundStyle(P.faint).accessibilityIdentifier("backup-address").accessibilityLabel(a) }
+                Text("Code de la sauvegarde : \(BackupSeal.pretty(BackupSeal.myCode))").font(P.font(24, .bold)).accessibilityIdentifier("backup-code")
+                Text("Note-le : il protège tes mots de passe et te sera demandé pour restaurer sur une autre Apple TV ou après une réinstallation.").font(P.font(19)).foregroundStyle(P.dim)
                 if l.downloads > 0 { Text("Sauvegarde téléchargée ✓").font(P.font(21, .semibold)).foregroundStyle(P.gold) }
             }
         }

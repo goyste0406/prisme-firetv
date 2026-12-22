@@ -188,8 +188,10 @@ enum WatchJournal {
         guard s.seconds >= 30 else { return }   // moins de 30 s : un essai, pas une séance
         Task.detached {
             await Database.shared.read { db in
+                ready(db)
                 db.run("INSERT INTO journal(profile,at,item,key,title,ep,kind,seconds) VALUES(?,?,?,?,?,?,?,?)",
                        [s.profile, Int(s.start.timeIntervalSince1970), s.item, s.key, s.title, s.ep, s.kind, s.seconds])
+                mirror(db)
             }
             if Debug.demoServer != nil { await MainActor.run { DataCount.write("journal [\(s.profile)] : \(s.kind) « \(s.title)\(s.ep.isEmpty ? "" : " · " + s.ep) » \(s.seconds) s") } }
         }
@@ -198,13 +200,14 @@ enum WatchJournal {
     /// Séances d'un profil depuis une date (Ma semaine, phase 2 ; bandeau du dimanche, phase 5)
     /// Ma semaine › « Retirer de l'historique » : les séances de ce titre, pour ce profil seulement (choix de l'utilisateur)
     static func remove(profile: String, item: String) async {
-        await Database.shared.read { db in db.run("DELETE FROM journal WHERE profile=? AND item=?", [profile, item]) }
+        await Database.shared.read { db in ready(db); db.run("DELETE FROM journal WHERE profile=? AND item=?", [profile, item]); mirror(db) }
         if Debug.demoServer != nil { await MainActor.run { DataCount.write("journal [\(profile)] : séances de \(item) retirées") } }
     }
 
     /// temps regardé (secondes) depuis une date : bandeau du dimanche (lot 4)
     static func seconds(profile: String, since: Date) async -> Int {
         await Database.shared.read { db in
+            ready(db)
             var n = 0
             db.query("SELECT COALESCE(SUM(seconds),0) FROM journal WHERE profile=? AND at>=?", [profile, Int(since.timeIntervalSince1970)]) { r in n = r.int(0) }
             return n
@@ -213,12 +216,74 @@ enum WatchJournal {
 
     static func sessions(profile: String, since: Date) async -> [Session] {
         await Database.shared.read { db in
+            ready(db)
             var out: [Session] = []
             db.query("SELECT profile,at,item,key,title,ep,kind,seconds FROM journal WHERE profile=? AND at>=? ORDER BY at", [profile, Int(since.timeIntervalSince1970)]) { r in
                 out.append(Session(profile: r.str(0), start: Date(timeIntervalSince1970: TimeInterval(r.int(1))), item: r.str(2), key: r.str(3),
                                    title: r.str(4), ep: r.str(5), kind: r.str(6), seconds: r.int(7)))
             }
             return out
+        }
+    }
+
+    // MARK: copie de l'historique
+    // La base vit dans le dossier des caches, que tvOS peut vider quand l'Apple TV manque de place. Les séances récentes
+    // sont donc aussi gardées dans les réglages de l'appli (jamais vidés), et remises dans la base si elle a disparu.
+    // Cette copie fait partie de la sauvegarde (iPhone, autre Apple TV).
+
+    static let copyKey = "prisme.journal.copy"
+    /// posé par une restauration : au prochain lancement, la copie restaurée remplace l'historique de la base
+    static let reloadKey = "prisme.journal.reload"
+    private static let maxBytes = 60_000   // les réglages d'une appli tvOS doivent rester légers
+    /// (lu et écrit sur la file de la base seulement)
+    nonisolated(unsafe) private static var checked = false
+
+    /// une fois par lancement, avant la première lecture ou écriture
+    private static func ready(_ db: Database) {
+        guard !checked else { return }
+        checked = true
+        recover(db)
+    }
+
+    static func recover(_ db: Database, _ ud: UserDefaults = .standard) {
+        let copy = ud.data(forKey: copyKey).flatMap(unpack)
+        if ud.bool(forKey: reloadKey) {
+            ud.removeObject(forKey: reloadKey)
+            if let copy { db.run("DELETE FROM journal"); fill(db, copy) }
+        } else if (db.intValue("SELECT COUNT(*) FROM journal") ?? 0) == 0 {
+            if let copy { fill(db, copy) }
+        } else if copy == nil { mirror(db, ud) }
+    }
+
+    static func mirror(_ db: Database, _ ud: UserDefaults = .standard) {
+        // restauration en attente : ne pas écraser la copie restaurée avec l'ancien historique
+        guard !ud.bool(forKey: reloadKey) else { return }
+        var limit = 1000
+        while limit > 0 {
+            var rows: [[Any]] = []
+            db.query("SELECT profile,at,item,key,title,ep,kind,seconds FROM journal ORDER BY at DESC LIMIT ?", [limit]) { r in
+                rows.append([r.str(0), r.int(1), r.str(2), r.str(3), r.str(4), r.str(5), r.str(6), r.int(7)])
+            }
+            if let d = pack(rows), d.count <= maxBytes { ud.set(d, forKey: copyKey); return }
+            limit /= 2
+        }
+    }
+
+    private static func fill(_ db: Database, _ rows: [[Any?]]) {
+        db.insertMany("INSERT INTO journal(profile,at,item,key,title,ep,kind,seconds) VALUES(?,?,?,?,?,?,?,?)", rows)
+    }
+    private static func pack(_ rows: [[Any]]) -> Data? {
+        guard let j = try? JSONSerialization.data(withJSONObject: rows) else { return nil }
+        return try? (j as NSData).compressed(using: .lzfse) as Data
+    }
+    private static func unpack(_ d: Data) -> [[Any?]]? {
+        guard let j = try? (d as NSData).decompressed(using: .lzfse) as Data, let L = try? JSONSerialization.jsonObject(with: j) as? [[Any]] else { return nil }
+        return L.compactMap { r in
+            guard r.count == 8, let p = r[0] as? String, let at = r[1] as? Int, let s = r[7] as? Int else { return nil }
+            var row: [Any?] = [p, at]
+            for i in 2...6 { row.append(r[i] as? String ?? "") }
+            row.append(s)
+            return row
         }
     }
 }

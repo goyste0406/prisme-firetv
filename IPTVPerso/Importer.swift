@@ -13,11 +13,6 @@ struct CatalogImporter {
         var warning: String?
     }
 
-    static let adult = try! NSRegularExpression(pattern: #"adult|xxx|porn|\+ ?18|18 ?\+|for adults|erotic|\bsex|\bhot\b"#, options: [.caseInsensitive])
-    static func isAdult(_ s: String) -> Bool {
-        adult.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
-    }
-
     private var api: XtreamAPI { XtreamAPI(account: provider.account) }
 
     func run(progress: @escaping (Double, String) -> Void) async throws -> Result {
@@ -51,7 +46,7 @@ struct CatalogImporter {
             var rows: [[Any?]] = []
             for (pos, c) in arr.enumerated() {
                 let cid = str(c["category_id"]), name = str(c["category_name"])
-                if Self.isAdult(name) { blocked.insert(type + ":" + cid); continue }
+                if AdultFilter.group(name) { blocked.insert(type + ":" + cid); continue }
                 // catégorie masquée dans « Gérer » : gardée dans la liste des catégories, ses contenus ne sont pas chargés
                 if (provider.hidden ?? []).contains(type + ":" + cid) { blocked.insert(type + ":" + cid) }
                 rows.append([pid, type, cid, name, pos])
@@ -92,7 +87,7 @@ struct CatalogImporter {
         progress(0.12, "Chaînes de TV…")
         res.counts["live"] = try await importList("live", action: "get_live_streams", what: "chaînes", p0: 0.12, p1: 0.30, progress: progress, drop: { rejected("live") }, &res) { s in
             let cid = str(s["category_id"]), name = str(s["name"])
-            if blocked.contains("live:" + cid) || str(s["is_adult"]) == "1" || Self.isAdult(name) { return nil }
+            if blocked.contains("live:" + cid) || str(s["is_adult"]) == "1" || AdultFilter.group(name) { return nil }
             if mode == .fr && LangRules.foreign(name) { foreign += 1; return nil }
             sample("live:" + cid, name)
             let epg = str(s["epg_channel_id"])
@@ -111,7 +106,7 @@ struct CatalogImporter {
         progress(0.30, "Films…")
         res.counts["vod"] = try await importList("vod", action: "get_vod_streams", what: "films", p0: 0.30, p1: 0.50, progress: progress, drop: { rejected("vod") }, &res) { s in
             let cid = str(s["category_id"]), name = str(s["name"])
-            if blocked.contains("vod:" + cid) || str(s["is_adult"]) == "1" || Self.isAdult(name) { return nil }
+            if blocked.contains("vod:" + cid) || str(s["is_adult"]) == "1" || AdultFilter.title(name) { return nil }
             if mode == .fr && LangRules.foreign(name) { foreign += 1; return nil }
             sample("vod:" + cid, name)
             let tmdb = str(s["tmdb"]).isEmpty ? str(s["tmdb_id"]) : str(s["tmdb"])
@@ -123,7 +118,7 @@ struct CatalogImporter {
         progress(0.50, "Séries…")
         res.counts["series"] = try await importList("series", action: "get_series", what: "séries", p0: 0.50, p1: 0.62, progress: progress, drop: { rejected("series") }, &res) { s in
             let cid = str(s["category_id"]), name = str(s["name"])
-            if blocked.contains("series:" + cid) || Self.isAdult(name) { return nil }
+            if blocked.contains("series:" + cid) || str(s["is_adult"]) == "1" || AdultFilter.title(name) { return nil }
             if mode == .fr && LangRules.foreign(name) { foreign += 1; return nil }
             sample("series:" + cid, name)
             let rel = str(s["releaseDate"]).isEmpty ? str(s["release_date"]) : str(s["releaseDate"])

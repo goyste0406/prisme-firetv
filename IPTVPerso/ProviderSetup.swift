@@ -123,7 +123,7 @@ struct CatLang: Equatable {
 
     static func of(_ name: String, samples: [String], kind: String) -> CatLang {
         let raw = name, s = n(raw)
-        if CatalogImporter.isAdult(raw) { return CatLang(g: .adult, why: "jamais chargée") }
+        if AdultFilter.group(raw) { return CatLang(g: .adult, why: "jamais chargée") }
         if let m = cap(FR, s) { return CatLang(g: .fr, why: ["vost", "stfr", "subfrench"].contains(where: { m.hasPrefix($0) }) ? "sous-titrée en français" : "marquée « \(m.uppercased()) »") }
         if cap(FO, s) != nil { return CatLang(g: .fo, why: "pays francophone") }
         if has(MULTI, s) && !has(XX, s) { return CatLang(g: .fr, why: "MULTI : le français est souvent inclus") }

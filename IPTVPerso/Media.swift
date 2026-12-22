@@ -31,10 +31,11 @@ struct MediaItem: Identifiable, Hashable {
 
 extension MediaItem {
     /// Limite d'âge du profil actif : un titre classé au-dessus est caché ; un titre sans classification connue reste
-    /// visible. Profil enfant : en plus, seulement l'animation, le familial et les programmes jeunesse (genres TMDB).
+    /// visible, sauf si son nom laisse un doute (« sex », « erotic »…). Profil enfant : en plus, seulement l'animation, le familial et les programmes jeunesse (genres TMDB).
     var allowedForProfile: Bool {
         guard let lim = ProfileStore.ageLimit else { return true }
-        if let c = fiche?.cert, let a = Int(c), a > lim { return false }
+        if let c = fiche?.cert, let a = Int(c) { if a > lim { return false } }
+        else if AdultFilter.sensitive(name) || AdultFilter.sensitive(fiche?.title ?? "") { return false }
         if ProfileStore.kidsOnly {
             guard let g = fiche?.genres, g.contains("Animation") || g.contains("Familial") || g.contains("Kids") else { return false }
         }
@@ -44,7 +45,7 @@ extension MediaItem {
     /// Condition SQL équivalente, pour les requêtes sur les fiches (alias « f »).
     static var ageSQL: String {
         guard let lim = ProfileStore.ageLimit else { return "1" }
-        var s = "(f.cert IS NULL OR f.cert='' OR CAST(f.cert AS INTEGER)<=\(lim))"
+        var s = "(CASE WHEN f.cert IS NULL OR f.cert='' THEN NOT (\(AdultFilter.sensitiveSQL)) ELSE CAST(f.cert AS INTEGER)<=\(lim) END)"
         if ProfileStore.kidsOnly { s += " AND (f.genres LIKE '%Animation%' OR f.genres LIKE '%Familial%' OR f.genres LIKE '%Kids%')" }
         return s
     }
