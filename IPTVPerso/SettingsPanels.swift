@@ -40,6 +40,8 @@ struct PrefRow: View {
     var grab = false
     /// la ligne reprend la sélection quand ceci passe à vrai (liste de choix refermée après un choix)
     var regain = false
+    /// ligne principale du panneau : sélectionnée en arrivant des rubriques
+    var first = false
     let action: () -> Void
     @FocusState private var f: Bool
     var body: some View {
@@ -60,7 +62,8 @@ struct PrefRow: View {
         .buttonStyle(PrefRowStyle())
         .focused($f)
         .accessibilityIdentifier(id.isEmpty ? title : id)
-        .onChange(of: f) { _, on in if on { PrefHelp.shared.text = sub } }
+        .onChange(of: f) { _, on in if on { PrefHelp.shared.text = sub; PrefUI.shared.rowFocused() } }
+        .onReceive(PrefUI.shared.entered) { if first { f = true } }
         .onAppear { if grab { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { f = true } } }
         .onChange(of: regain) { _, on in if on { f = true } }
     }
@@ -82,7 +85,7 @@ struct PrefInfo: View {
         }
         .buttonStyle(PrefRowStyle())
         .focused($f)
-        .onChange(of: f) { _, on in if on { PrefHelp.shared.text = nil } }
+        .onChange(of: f) { _, on in if on { PrefHelp.shared.text = nil; PrefUI.shared.rowFocused() } }
     }
     @FocusState private var f: Bool
 }

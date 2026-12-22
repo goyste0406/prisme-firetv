@@ -134,7 +134,7 @@ struct ProvidersSettingsView: View {
                 .focusSection()
                 // en revenant du panneau : sur la rubrique ouverte, et non sur sa voisine à l'écran (qui s'ouvrait à la place)
                 .defaultFocus($catFocus, section, priority: .userInitiated)
-                .onChange(of: catFocus) { f in if let f, !holdSection, f != "search" { section = f; ui.open = nil } }
+                .onChange(of: catFocus) { f in if f == nil { ui.leaveMenu() }; if let f, !holdSection, f != "search" { section = f; ui.open = nil } }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ScrollView {

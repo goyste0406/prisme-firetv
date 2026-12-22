@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // MARK: - Lot 5 : réglages du simulateur (sa-*) — catalogue, lignes à choix qui s'ouvrent, point « modifié »,
@@ -55,6 +56,15 @@ final class PrefUI: ObservableObject {
     @Published var back: String?
     @Published var query = ""
     @Published var searching = false
+    /// en passant des rubriques au panneau, la sélection va sur la ligne principale (`first`) et non sur celle d'en face
+    let entered = PassthroughSubject<Void, Never>()
+    private var leftMenu = Date.distantPast
+    func leaveMenu() { leftMenu = Date() }
+    func rowFocused() {
+        guard Date().timeIntervalSince(leftMenu) < 0.5 else { return }
+        leftMenu = .distantPast
+        DispatchQueue.main.async { self.entered.send() }
+    }
 }
 
 @MainActor

@@ -75,7 +75,7 @@ struct HousePanel: View {
         let _ = m.tick
         PrefHeader(title: "iPhone et maison", cat: "house")
         PrefGroup(title: "Télécommande iPhone")
-        PrefRow(title: "Chercher et lancer depuis l'iPhone", value: show ? "code affiché" : r.on ? "activé" : "", sub: "Une page sur ton iPhone pour taper une recherche et l'envoyer à la télé.", id: "ho-remote") { show.toggle() }
+        PrefRow(title: "Chercher et lancer depuis l'iPhone", value: show ? "code affiché" : r.on ? "activé" : "", sub: "Une page sur ton iPhone pour taper une recherche et l'envoyer à la télé.", id: "ho-remote", first: true) { show.toggle() }
         if show { PhoneRemoteCard() }
         if r.on {
             PrefRow(title: "Changer le code", sub: "Les iPhone qui avaient l'ancienne page n'y auront plus accès.", icon: "arrow.clockwise") { r.renew(); show = true }
