@@ -13,7 +13,7 @@ import base64, concurrent.futures as cf, datetime, json, os, pathlib, sys, threa
 
 ICI = pathlib.Path(__file__).resolve().parent
 CACHE = pathlib.Path(os.environ.get("TMDB_CACHE", ICI / "cache")); SORTIE = pathlib.Path(os.environ.get("TMDB_SORTIE", ICI.parent / "maquette2" / "tmdb"))
-AFFICHES, FONDS = 12000, 110
+AFFICHES, FONDS = 10500, 110  # la page est limitée à 256 Mo en tout
 FIN = time.time() + float(os.environ.get("TMDB_DUREE", "50"))  # s'arrête proprement ; relancer pour continuer
 FR = {"f": 6, "s": 25}  # les titres français ont moins de votes dans le monde : ils comptent davantage ici
 TYPES = {"f": "movie", "s": "tv"}
@@ -111,7 +111,7 @@ def images():
 def ranger():
     T, D = Base("titres"), Base("details"); d = CACHE / "img"; (SORTIE / "p").mkdir(parents=True, exist_ok=True); (SORTIE / "b").mkdir(exist_ok=True); P, Q = choix(T); num, back, paq = {}, [], []
     o = CACHE / "ordre.json"; avant = json.loads(o.read_text()) if o.exists() else []; deja = set(avant)  # numéros stables : les nouvelles affiches vont à la suite
-    ordre = [a for a in dict.fromkeys(avant + [v[8] for v in P + Q if v[8] not in deja]) if a in deja or (d / "p" / a[1:]).exists()]; o.write_text(json.dumps(ordre))
+    ordre = [a for a in dict.fromkeys(avant + [v[8] for v in P + Q if v[8] not in deja]) if a in deja or (d / "p" / a[1:]).exists()][:AFFICHES]; o.write_text(json.dumps(ordre))
     for a in ordre: num[a] = len(paq); paq.append(base64.b64encode((d / "p" / a[1:]).read_bytes()).decode())
     for i in range(0, len(paq), 50): (SORTIE / "p" / f"{i // 50}.json").write_text(json.dumps(paq[i:i + 50], separators=(",\n", ":")))
     for k, v in [("f", v) for v in [v for v in P if v[9]][:FONDS * 3 // 5]] + [("s", v) for v in [v for v in Q if v[9]][:FONDS * 2 // 5]]:
