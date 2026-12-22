@@ -121,6 +121,7 @@ struct CatalogAZView: View {
     @State private var letter = ""
     @State private var open: MediaItem?
     @State private var turn = 0
+    @State private var applied: BrowseFilter?
     @FocusState private var cell: String?
     @FocusState private var side: String?
     @FocusState private var chip: String?
@@ -278,13 +279,18 @@ struct CatalogAZView: View {
     // MARK: données
 
     private func apply() async {
+        // retour depuis une fiche : la grille reste où elle était
+        if applied == f { return }
+        let first = applied == nil
         await SearchIndex.shared.ensure(pids: pids, catalog: store.catalogVersion, fiches: FicheService.shared.version)
         guard await SearchIndex.shared.whenComplete(), !Task.isCancelled else { return }
         let r = await SearchIndex.shared.browse(kind, f, pids: pids)
         if Task.isCancelled { return }
-        res = r; ready = true
+        res = r; ready = true; applied = f
         letter = r.letters.first?.id ?? ""
         await restart(at: 0)
+        // à l'ouverture : sur la première affiche, pas dans la colonne des lettres
+        if first, let id = shown.first?.id { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { cell = id } }
         DataCount.write("de A à Z : \(r.ids.count) \(unit)s")
     }
 

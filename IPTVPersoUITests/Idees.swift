@@ -62,10 +62,11 @@ extension Visite {
         // ambiance cinéma : le lecteur prévient le Raspberry Pi
         let pi = ["-prisme.debug.pi", "127.0.0.1:8099", "-prisme.pref.ambiance", "1"]
         relaunch(["-prisme.debug.tab", "settings", "-prisme.debug.settings", "house"] + pi, wait: 18)
-        shot("K0-maison"); press(.right); shot("K1-telecommande"); press(.select); Thread.sleep(forTimeInterval: 2); shot("K2-code"); XCTAssertTrue(seen("remote-address"))
+        shot("K0-maison"); press(.right); XCTAssertTrue(until("Chercher et lancer", .up, 8), focused()); shot("K1-telecommande"); press(.select); Thread.sleep(forTimeInterval: 2); shot("K2-code"); XCTAssertTrue(seen("remote-address"))
         for i in 1...7 { press(.down); shot("K3-bas-\(i)") }
         relaunch(["-prisme.debug.open", "film:demo:1000"] + pi, wait: 16)
-        press(.select); Thread.sleep(forTimeInterval: 9); press(.select); Thread.sleep(forTimeInterval: 4); press(.select); Thread.sleep(forTimeInterval: 4); shot("K4-lecture", focus: false)
+        press(.select); Thread.sleep(forTimeInterval: 9)
+        press(.select); press(.select); Thread.sleep(forTimeInterval: 4); press(.select); Thread.sleep(forTimeInterval: 4); shot("K4-lecture", focus: false)
         back(); back(); Thread.sleep(forTimeInterval: 3); let j = http("http://127.0.0.1:8099/ambiance/journal").1; attach("ambiance", j)
         XCTAssertEqual(j.filter { !$0.isWhitespace }, #"["film","pause","film","fin"]"#)
 

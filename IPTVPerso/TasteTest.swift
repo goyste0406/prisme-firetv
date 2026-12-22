@@ -257,6 +257,7 @@ struct TasteTestView: View {
                 Spacer(minLength: 10)
                 Button { answerDuel(-1) } label: { Text("Aucun des deux").font(P.font(28, .semibold)).frame(width: 368, height: 72) }
                     .buttonStyle(ChipGlassStyle()).focused($focus, equals: "none")
+                    .frame(maxWidth: .infinity).focusSection()
             }
         }
         .frame(maxWidth: .infinity)
@@ -280,6 +281,8 @@ struct TasteTestView: View {
             .focusSection()
             Button { answerMoods() } label: { Text("Continuer →").font(P.font(28, .bold)).padding(.horizontal, 40).frame(height: 72) }
                 .buttonStyle(TastePrimaryStyle()).focused($focus, equals: "mgo").padding(.top, 34)
+                // zone large : accessible depuis les ambiances de gauche et de droite
+                .frame(maxWidth: .infinity).focusSection()
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -316,6 +319,7 @@ struct TasteTestView: View {
             chipRow([("auto", "Automatique"), ("VFF", "VFF d'abord"), ("VF", "VF, peu importe l'accent"), ("VOSTFR", "VOSTFR d'abord")], sel: { lang == $0 }, tap: { lang = $0 }, key: "v")
             Button { Task { await finish() } } label: { Text("Voir ce que prisme a compris →").font(P.font(28, .bold)).padding(.horizontal, 36).frame(height: 72) }
                 .buttonStyle(TastePrimaryStyle()).focused($focus, equals: "go").padding(.top, 34)
+                .frame(maxWidth: .infinity).focusSection()
             Spacer()
         }
         .frame(maxWidth: .infinity)

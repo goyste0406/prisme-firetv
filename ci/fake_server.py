@@ -587,21 +587,16 @@ def tmdb(path, q):
 TITLES = {f"m{fid(i)}": f[0] for i, f in enumerate(FILMS)}
 TITLES.update({f"s{sid(i)}": f[0] for i, f in enumerate(SERIES)})
 
-# grands classiques du test des goûts (lus dans TasteClassics.swift) : trouvés par la recherche TMDB même s'ils ne sont
-# pas dans le catalogue du faux fournisseur, avec une affiche à leur titre (comme le vrai TMDB pour ces titres connus)
+# banque du test des goûts (gouts.json) : trouvée par la recherche TMDB même si le titre n'est pas dans le catalogue du
+# faux fournisseur, avec une affiche à son titre (comme le vrai TMDB pour ces titres connus)
 def _classics():
-    import os
     try:
-        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "IPTVPerso", "TasteClassics.swift"), encoding="utf-8").read()
+        d = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "IPTVPerso", "gouts.json"), encoding="utf-8"))
     except OSError:
-        return {}
-    films_part, _, series_part = src.partition("static let series")
-    out = {}
-    for part, kind, base in ((films_part, "movie", 7000), (series_part, "tv", 8000)):
-        for n, (t, y) in enumerate(re.findall(r'\("((?:[^"\\]|\\.)*)", (\d{4}),', part)):
-            out[(kind, t.lower())] = (base + n, t, int(y))
-    return out
-CLASSICS = _classics()
+        return {}, {}
+    out = {(kind, x["t"].lower()): (base + n, x["t"], x["y"]) for k, kind, base in (("f", "movie", 7000), ("s", "tv", 8000)) for n, x in enumerate(d[k])}
+    return out, {x["p"]: x["t"] for k in "fs" for x in d[k]}
+CLASSICS, POSTERS = _classics()
 for (_k, _t), (_id, _title, _y) in CLASSICS.items(): TITLES[f"c{_id}"] = _title
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -718,6 +713,8 @@ class H(http.server.BaseHTTPRequestHandler):
             if kind == "o": label = {k: n for n, k in PROV}.get(key, key)
             if kind == "g": label = TITLES.get(key, "") or {f"co{a}": b for a, b in STUDIOS}.get(key, key)
             return self.send(200, make_png(kind, key, w, h, label), "image/png")
+        m = re.match(r"^/img/t/p/\w+(/\w+\.jpg)$", p)
+        if m and m.group(1) in POSTERS: return self.send(200, make_png("p", m.group(1), 342, 513, POSTERS[m.group(1)]), "image/png")
         m = re.match(r"^/gen/(\w)/(.+)\.png$", p)
         if m:
             kind, key = m.groups(); key = urllib.parse.unquote(key)
@@ -754,6 +751,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 if re.search(r"backup", n, re.I): return self.send(404, "")
                 q = "2160" if re.search(r"4k|uhd", n, re.I) else ("1080" if re.search(r"fhd|1080", n, re.I) else "720")
                 return self.send_loop(MEDIA + f"/live-{q}.ts")
+        # les autres sources d'Interstellar (« Ça ne marche pas ») : une vidéo qui marche
+        if m2 and int(m2.group(1)) in (1902, 1903): return self.send_file(MEDIA + "/film-fin.mkv")
         # vraie vidéo (bande-annonce iTunes) pour tester le lecteur : Interstellar et une autre version
         m = re.match(r"^/movie/[^/]+/[^/]+/(\d+)\.\w+$", p)
         if m and int(m.group(1)) in (fid(16), 1901):

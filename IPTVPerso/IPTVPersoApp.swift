@@ -64,6 +64,8 @@ struct MainTabView: View {
         mainBody
             .onOpenURL { openLink($0) }
             .onChange(of: nav.remoteLink) { _, u in if let u { nav.remoteLink = nil; openLink(u) } }
+            // demande de l'iPhone : la fiche ou la vidéo ouverte par un lien se referme aussi
+            .onChange(of: nav.epoch) { _, _ in debugOpen = nil; resumeOpen = nil; linkOpen = nil }
             .task { PhoneRemote.shared.resume() }
             // « Préviens-moi » : titres attendus arrivés avec cette mise à jour du catalogue
             .task(id: "\(store.catalogVersion)|\(profiles.current)") {

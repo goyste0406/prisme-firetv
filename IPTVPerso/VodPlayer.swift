@@ -425,7 +425,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     private func noteInput() { lastInput = Date(); lastInputPos = position }
 
     private func togglePause() {
-        if player.isPlaying { player.pause() } else { player.play() }
+        if player.isPlaying { player.pause() } else { player.play(); light("film") }
         showOSD()
     }
 
