@@ -451,6 +451,8 @@ struct SeriesDetailView: View {
             }
             .padding(10)
             .focusSection()
+            // en remontant du contenu : sur l'onglet ouvert, et non sur celui juste au-dessus (qui s'ouvrait à la place)
+            .defaultFocus($tabFocus, tab, priority: .userInitiated)
             .onChange(of: tabFocus) { f in if let f { tab = f } }
             Divider().overlay(Color.white.opacity(0.08))
             ScrollView {

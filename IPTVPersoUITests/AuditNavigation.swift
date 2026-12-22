@@ -20,7 +20,15 @@ extension Visite {
         walk(root)
         return (foc, all)
     }
-    private func same(_ a: Cell, _ b: Cell) -> Bool { a.label == b.label && abs(a.f.width - b.f.width) < 60 }
+    /// même case : même nom sans les chiffres (« reste 28 min » devient « 27 »), et une taille proche (zoom de la sélection)
+    private func same(_ a: Cell, _ b: Cell) -> Bool {
+        func n(_ s: String) -> String { String(s.filter { !$0.isNumber }) }
+        return a.label.isEmpty == b.label.isEmpty && n(a.label) == n(b.label) && (a.label == b.label || abs(a.f.midY - b.f.midY) < 60)
+    }
+    /// case à droite de `cur` : comparée par les centres (les bords bougent avec le zoom)
+    private func rightOf(_ cur: Cell, _ all: [Cell]) -> Cell? {
+        all.filter { $0.f.midX > cur.f.midX + 24 && $0.f.maxX > cur.f.maxX && abs($0.f.midY - cur.f.midY) < max(24, min($0.f.height, cur.f.height) / 2) && !same($0, cur) }.min { $0.f.minX < $1.f.minX }
+    }
     private func settle() { Thread.sleep(forTimeInterval: 0.35) }
 
     private func check(_ c: Cell, _ page: String, _ how: String) -> [String] {
@@ -42,7 +50,7 @@ extension Visite {
             // vers la droite
             var cur = start, moved = 0
             for i in 0..<rights {
-                let near = scan().1.filter { $0.f.minX >= cur.f.maxX - 12 && abs($0.f.midY - cur.f.midY) < max(20, min($0.f.height, cur.f.height) / 2) && !same($0, cur) }.min { $0.f.minX < $1.f.minX }
+                let near = rightOf(cur, scan().1)
                 press(.right); settle()
                 guard let now = scan().0 else { bad.append("\(page) · rangée \(r), droite \(i + 1) : sélection perdue après \(cur.short)"); break }
                 if same(now, cur) { if let n = near, n.f.minX < 1880 { bad.append("\(page) · rangée \(r), droite \(i + 1) : bloqué sur \(cur.short), \(n.short) non atteinte") }; break }
@@ -55,7 +63,9 @@ extension Visite {
             // vers le bas
             let (b0, all) = scan()
             guard let b = b0 else { bad.append("\(page) · rangée \(r) : sélection perdue"); break }
-            let under = all.filter { $0.f.minY >= b.f.maxY - 14 && $0.f.minX < 1920 && $0.f.maxX > 0 && !same($0, b) }.min { $0.f.minY < $1.f.minY }
+            let under = all.filter { $0.f.minY >= b.f.maxY - 14 && $0.f.minX < 1920 && $0.f.maxX > 0 && !same($0, b)
+                // la colonne de gauche n'est pas la rangée du dessous
+                && !($0.f.maxX < b.f.minX && b.f.minX < 900) }.min { $0.f.minY < $1.f.minY }
             press(.down); settle(); settle()
             guard let d = scan().0 else { bad.append("\(page) · rangée \(r), bas : sélection perdue après \(b.short)"); break }
             if same(d, b) {

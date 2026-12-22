@@ -65,6 +65,8 @@ struct ProfilesPanel: View {
                     .onChange(of: focus) { _, f in if f == "add" { desc = "Jusqu'à 6 profils, chacun avec sa liste, sa progression et ses réglages." } }
                 }
             }
+            // toute la largeur : en descendant de la barre (à droite), la rangée des profils était sautée
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 12).focusSection()
             Text("POUR TOUS LES PROFILS").font(P.font(16.5, .bold)).tracking(2.2).foregroundStyle(.white.opacity(0.45))
                 .padding(.leading, 24).padding(.top, 20).padding(.bottom, 10)

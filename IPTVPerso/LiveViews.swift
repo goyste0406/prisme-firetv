@@ -234,12 +234,14 @@ struct LiveFrontView: View {
                     row {
                         ForEach(Array(forNow.enumerated()), id: \.element.0.id) { i, x in
                             VStack(alignment: .leading, spacing: 10) {
-                                ChannelCard(ch: x.0, fav: prefs.isFavorite(x.0)) { play(forNow.map(\.0), i) }
+                                ChannelCard(ch: x.0, fav: prefs.isFavorite(x.0), focusTag: ($deckFocus, "for:\(i)")) { play(forNow.map(\.0), i) }
                                     .contextMenu { favButton(x.0); SourceButtons(ch: x.0) { c in play([c], 0) }; HideChannelButton(ch: x.0) }
                                 Text(x.1).font(P.font(17)).foregroundStyle(P.faint)
                             }
                         }
                     }
+                    // sous l'en-tête pleine largeur, la sélection tombait sur la carte du milieu
+                    .defaultFocus($deckFocus, "for:0", priority: .userInitiated)
                 }
                 if !index.isEmpty {
                     rowTitle("Explorer par univers", "OK pour voir toutes les chaînes")

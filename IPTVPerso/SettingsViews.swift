@@ -132,6 +132,8 @@ struct ProvidersSettingsView: View {
                 }
                 .frame(width: 510)
                 .focusSection()
+                // en revenant du panneau : sur la rubrique ouverte, et non sur sa voisine à l'écran (qui s'ouvrait à la place)
+                .defaultFocus($catFocus, section, priority: .userInitiated)
                 .onChange(of: catFocus) { f in if let f, !holdSection, f != "search" { section = f; ui.open = nil } }
 
                 VStack(alignment: .leading, spacing: 0) {
@@ -150,6 +152,8 @@ struct ProvidersSettingsView: View {
                 .focusSection()
             }
             .padding(.horizontal, 72).padding(.top, -24).padding(.bottom, 45)
+            // en descendant de la barre : d'abord les rubriques
+            .focusSection().defaultFocus($catFocus, section, priority: .userInitiated)
             }
         }
         .ignoresSafeArea(edges: .top)
