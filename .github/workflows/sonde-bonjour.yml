@@ -1,0 +1,34 @@
+name: Sonde Bonjour (envoi entre Apple TV)
+on:
+  push:
+    branches: [claude/audit-appletv]
+    paths: ["ci/sonde-bonjour/**"]
+permissions:
+  contents: read
+jobs:
+  sonde:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15-intel, macos-15] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Essais
+        run: |
+          cd ci/sonde-bonjour; ARCH=$(uname -m)
+          PL="-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist"
+          swiftc sonde.swift $PL -o mac
+          xcrun -sdk appletvsimulator swiftc -target $ARCH-apple-tvos17.0-simulator sonde.swift $PL -o tv
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='tvOS' and x['isAvailable']];print(r[-1]['identifier'])")
+          DT=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Apple-TV-4K-3rd' in x['identifier']];print(d[0]['identifier'])")
+          A=$(xcrun simctl create a "$DT" "$RT"); B=$(xcrun simctl create b "$DT" "$RT")
+          xcrun simctl boot $A; xcrun simctl boot $B; xcrun simctl bootstatus $A >/dev/null; xcrun simctl bootstatus $B >/dev/null
+          ifconfig | grep -E "^[a-z]|inet |status"
+          essai() { echo "=== $1"; shift; }
+          echo "=== Mac -> Mac"; ./mac annonce mac-cle & ./mac annonce mac-simple & sleep 5; ./mac cherche mac || true
+          echo "=== annonce TV B, recherche Mac"; xcrun simctl spawn $B $PWD/tv annonce tvB-cle & xcrun simctl spawn $B $PWD/tv annonce tvB-simple & sleep 8
+          (dns-sd -B _prisme._tcp local & D=$!; sleep 6; kill $D) || true
+          ./mac cherche mac || true
+          echo "=== annonce TV B, recherche TV A"; xcrun simctl spawn $A $PWD/tv cherche tvA || true
+          wait || true
