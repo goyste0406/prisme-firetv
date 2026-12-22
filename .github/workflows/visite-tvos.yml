@@ -80,6 +80,10 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build-sim -resultBundlePath visite.xcresult \
             CODE_SIGNING_ALLOWED=${{ inputs.seulement == 'lot6' && 'YES' || 'NO' }} CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             ENABLE_TESTABILITY=YES test 2>&1 | tee test.log | grep -E "error:|Test Case|passed|failed|TEST (SUCCEEDED|FAILED)" || true
+
+          # résumé lisible sans télécharger le journal : une annotation par échec, puis le total
+          grep -aE "error: -|: error:|Test Case.*failed" test.log | sort -u | head -8 | cut -c1-600 | sed "s/^/::error title=test::/" || true
+          echo "::notice title=bilan::$(grep -aE "Executed [0-9]+ tests?|TEST (SUCCEEDED|FAILED)" test.log | tail -3 | tr "\n" " " | cut -c1-600)"
           ls -la shots | head -80 || true
 
       - name: Captures (publiées dans la release « visite-latest »)
