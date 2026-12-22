@@ -391,9 +391,12 @@ struct FicheWorker {
         let cols = kind == .film ? "pid,sid,name,year,icon,cid,ext,rating,added,tmdb,''" : "pid,sid,name,year,cover,cid,'',rating,added,tmdb,plot"
         // lecture seule dans la base ; le nettoyage des titres (des dizaines de milliers) se fait APRÈS, hors de la file
         // de la base : avant, il la bloquait plusieurs secondes après chaque mise à jour du catalogue (TV, accueils en attente)
-        let got = await Database.shared.read { db -> (Set<String>, Set<String>, [MediaItem]) in
-            var have = Set<String>(), old = Set<String>(), all: [MediaItem] = []
-            db.query("SELECT ckey, country IS NULL FROM fiche WHERE kind=?", [kind.rawValue]) { r in have.insert(r.str(0)); if r.int(1) == 1 { old.insert(r.str(0)) } }
+        let got = await Database.shared.read { db -> (Set<String>, Set<String>, [MediaItem], [String: String]) in
+            var have = Set<String>(), old = Set<String>(), all: [MediaItem] = [], owner: [String: String] = [:]
+            db.query("SELECT ckey, country IS NULL, pid, sid FROM fiche WHERE kind=?", [kind.rawValue]) { r in
+                have.insert(r.str(0)); if r.int(1) == 1 { old.insert(r.str(0)) }
+                owner[r.str(2) + ":" + r.str(3)] = r.str(0)
+            }
             // lot 5 « Après le premier passage » : tout revérifier chaque semaine (comme avant), ou seulement les nouveautés
             let weekAgo = (UserDefaults.standard.object(forKey: "prisme.pref.ficheAfter") as? Int ?? 1) == 0 ? 0 : Int(Date().timeIntervalSince1970) - 7 * 86400
             db.query("SELECT ckey FROM fmiss WHERE kind=? AND at>?", [kind.rawValue, weekAgo]) { r in have.insert(r.str(0)) }
@@ -401,13 +404,21 @@ struct FicheWorker {
                 all.append(MediaItem(kind: kind, pid: r.str(0), sid: r.str(1), name: r.str(2), year: r.int(3), icon: r.str(4), cid: r.str(5),
                                      ext: r.str(6), rating: r.double(7), added: r.int(8), tmdb: r.str(9), plot: r.str(10)))
             }
-            return (have, old, all)
+            return (have, old, all, owner)
         }
         var have = got.0, old = got.1, out: [MediaItem] = [], refresh: [MediaItem] = []
+        // fiches rangées sous un ancien nom du titre (nettoyage des noms amélioré, titre renommé chez le fournisseur)
+        var stale: [String] = [], keys = Set<String>()
         for m in got.2 {
             if Task.isCancelled { return [] }
             let k = m.clean.key
+            keys.insert(k)
+            if let o = got.3[m.pid + ":" + m.sid], o != k { stale.append(o) }
             if have.insert(k).inserted { out.append(m) } else if old.remove(k) != nil { refresh.append(m) }
+        }
+        let gone = stale.filter { !keys.contains($0) }
+        if !gone.isEmpty {
+            await Database.shared.read { db in for k in gone { db.run("DELETE FROM fiche WHERE kind=? AND ckey=?", [kind.rawValue, k]) } }
         }
         return out + refresh
     }
@@ -437,6 +448,19 @@ struct FicheWorker {
                 let y = Int(date.prefix(4)) ?? 0
                 let score = sim + (c.year > 0 && y > 0 ? (abs(y - c.year) <= 1 ? 0.25 : -0.3) : 0) + min(0.1, (r["popularity"] as? Double ?? 0) / 500)
                 if (r["adult"] as? Bool) != true, score > best.1 { best = ((r["id"] as? Int) ?? 0, score) }
+            }
+            // rien d'assez proche : autres écritures (« Titre français - Titre original », « … Partie 1 »), acceptées
+            // seulement si le titre est presque identique et que l'année correspond
+            if best.1 < 0.62, c.year > 0 {
+                for alt in TitleCleaner.alternates(c.title) {
+                    guard case .ok(let found) = await api.reply(tv ? "/search/tv" : "/search/movie", [("query", alt), ("language", "fr-FR"), (tv ? "first_air_date_year" : "year", String(c.year))]) else { return .failed }
+                    let hit = ((found["results"] as? [[String: Any]]) ?? []).prefix(8).first { r in
+                        let names = [r["title"], r["name"], r["original_title"], r["original_name"]].compactMap { $0 as? String }
+                        let y = Int(((r[tv ? "first_air_date" : "release_date"] as? String) ?? "").prefix(4)) ?? 0
+                        return (r["adult"] as? Bool) != true && abs(y - c.year) <= 1 && names.contains { TmdbAPI.similarity($0, alt) >= 0.9 }
+                    }
+                    if let n = hit?["id"] as? Int { best = (n, 1); break }
+                }
             }
             guard best.1 >= 0.62 else { return .unknown }
             id = best.0

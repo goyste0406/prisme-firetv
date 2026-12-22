@@ -89,24 +89,7 @@ struct CleanTitle {
 
 /// Titres des fournisseurs (« FR| Dune (2021) 4K MULTI ») → titre propre + étiquettes.
 enum TitleTools {
-    private static let lead = try! NSRegularExpression(pattern: #"^\s*(\[[^\]]{1,12}\]|[A-Z]{2,4}\s*[|:\-–]\s*)+"#)
     private static let tagRx = try! NSRegularExpression(pattern: #"\b(4K|UHD|2160p|FHD|1080p|HD|720p|SD|MULTI|VOSTFR|VOST|VFF|VFQ|VF|TRUEFRENCH|FRENCH|HEVC|H265|x265|HDR|DV)\b"#, options: [.caseInsensitive])
-    private static let yearRx = try! NSRegularExpression(pattern: #"[\(\[]?\b(19[2-9]\d|20[0-4]\d)\b[\)\]]?"#)
-
-    // Règles reprises du simulateur (RI.title) : on retire, en partant de la fin, langue, qualité, source, son, année,
-    // code pays et numéro de saison (« Brothers 2026 US » → « Brothers », « Lupin S01 » → « Lupin »).
-    private static let leadLang = try! NSRegularExpression(pattern: #"^\s*([\[(|]?\s*(fr|fra|france|be|ch|ca|qc)\s*[\])|:\-–]+\s*)+"#, options: [.caseInsensitive])
-    private static let leadCode = try! NSRegularExpression(pattern: #"^\s*(?:AS|ASIA|AF|EU|EN|UK|US|KR|JP|CN|IN|AR|TR|DE|ES|IT|PT|PL|NL|RU|LAT)\s*[-|:]\s+"#)
-    private static let supers = try! NSRegularExpression(pattern: "[ᴴᴰᶠᵁ⁴ᴷˢ]+")
-    private static let trail = try! NSRegularExpression(pattern: #"(?:^|[\s\-–:_.,|])(?:vost(?:-?fr)?|vostfr|vo|vf2?|vff|vfq|vfi|stfr|subfrench|truefrench|french|multi|eng|subs?|hdlight|hdr10\+?|hdr|dv|dolby ?vision|imax|3d|remux|web(?:-?dl|rip)?|blu-?ray|bdrip|brrip|dvdrip|x26[45]|h\.?26[45]|hevc|10 ?bits?|atmos|dts|ac3|aac|5\.1|7\.1|extended|uncut|remastered|director'?s ?cut|version longue|4k|uhd|fhd|hd|sd|1080[pi]?|720p?|2160p?|19[2-9]\d|20[0-3]\d)[\s\-–:_.,|]*$"#, options: [.caseInsensitive])
-    private static let trailCode = try! NSRegularExpression(pattern: #"(?:[\s_\-–|.(\[]+)(?:FR|FRA|KR|KOR|PL|POL|US|USA|UK|GB|EN|ENG|DE|GER|ES|ESP|IT|ITA|TR|TUR|JP|JAP|CN|CHN|IN|IND|BR|PT|NL|AR|ARA|RU|RUS|SE|NO|DK|FI|BE|CA|QC|MX|LAT|LATINO|SUB|DUB|VOSTA)[\])]*\s*$"#)
-    private static let trailLang = try! NSRegularExpression(pattern: #"(?:[_|(\[\-–]\s*|\s+)(?:fr|fra|kr|kor|pl|tr|jp|cn|ru|nl|dk|fi|gb|usa|ger|esp|ita|latino)[\])]*\s*$"#, options: [.caseInsensitive])
-    private static let trailSeason = try! NSRegularExpression(pattern: #"[\s_\-–|.]+(?:s\d{1,2}|saison\s*\d{1,2}|season\s*\d{1,2}|partie\s*\d{1,2})\s*$"#, options: [.caseInsensitive])
-
-    private static func sub(_ rx: NSRegularExpression, _ s: String, _ t: String = "") -> String {
-        rx.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: t)
-    }
-
     /// Nettoyage mémorisé : le même nom est nettoyé une seule fois (une douzaine d'expressions régulières par nom,
     /// appelées des milliers de fois par les accueils, les dédoublonnages et les fiches).
     private final class CleanBox { let v: CleanTitle; init(_ v: CleanTitle) { self.v = v } }
@@ -121,12 +104,16 @@ enum TitleTools {
     }
 
     private static func clean0(_ raw: String, year: Int) -> CleanTitle {
-        var s = raw
-        s = lead.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
-        var tags: [String] = []
+        let c = TitleCleaner.clean(raw, year: year)
+        // « ᵁᴴᴰ » → « UHD »
+        let s = raw.utf8.allSatisfy { $0 < 128 } ? raw : raw.precomposedStringWithCompatibilityMapping
+        var tags: [String] = [], words: Set<Substring>?
         for m in tagRx.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
             if let r = Range(m.range, in: s) {
                 var t = s[r].uppercased()
+                // un mot du titre n'est pas une étiquette (« The French Dispatch »)
+                if words == nil { words = Set(c.title.uppercased().split { !$0.isLetter && !$0.isNumber }) }
+                if words!.contains(Substring(t)) { continue }
                 if ["UHD", "2160P"].contains(t) { t = "4K" }
                 if t == "FHD" { t = "1080P" }
                 if ["TRUEFRENCH", "FRENCH", "VFF", "VFQ"].contains(t) { t = "VF" }
@@ -136,30 +123,7 @@ enum TitleTools {
                 if !tags.contains(label) { tags.append(label) }
             }
         }
-        var y = year
-        if y == 0, let m = yearRx.matches(in: s, range: NSRange(s.startIndex..., in: s)).last, let r = Range(m.range(at: 1), in: s) { y = Int(s[r]) ?? 0 }
-        // titre propre (règles du simulateur)
-        s = sub(leadLang, s)
-        s = sub(supers, s, " ")
-        s = tagRx.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: " ")
-        s = s.replacingOccurrences(of: #"[\[\]()|]+"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        s = s.replacingOccurrences(of: #"^[\s|:\-–]+"#, with: "", options: .regularExpression)
-        s = sub(leadLang, s)
-        s = sub(leadCode, s)
-        var prev = ""
-        var guardN = 0
-        while s != prev && guardN < 12 {
-            prev = s; guardN += 1
-            var t = sub(trail, s); t = sub(trailCode, t); t = sub(trailLang, t); t = sub(trailSeason, t)
-            t = t.replacingOccurrences(of: #"\s*[-–:|,]\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-            if t.count < 2 { break }
-            s = t
-        }
-        s = s.replacingOccurrences(of: #"^\s*[-–:]\s*"#, with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        if s.count < 2 { s = raw }
-        return CleanTitle(title: s, year: y, tags: tags)
+        return CleanTitle(title: c.title, year: c.year, tags: tags)
     }
 
     /// Nom de catégorie lisible (règle du simulateur) : « FR| FILMS NETFLIX » → « Films Netflix ».
@@ -179,9 +143,21 @@ enum TitleTools {
         return c
     }
 
+    /// Minuscules, sans accents ni ponctuation. Les autres alphabets sont gardés : sinon tous les titres en arabe, en
+    /// russe ou en japonais d'une même année avaient la même clé et ne faisaient qu'une affiche.
     static func fold(_ s: String) -> String {
-        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-            .replacingOccurrences(of: #"[^a-z0-9]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        var t = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+        if !t.utf8.allSatisfy({ $0 < 128 }) { for (a, b) in [("œ", "oe"), ("æ", "ae"), ("ß", "ss"), ("ø", "o"), ("ł", "l")] { t = t.replacingOccurrences(of: a, with: b) } }
+        return t.replacingOccurrences(of: #"[^\p{L}\p{M}\p{N}]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Filtre SQL des noms qui peuvent être le même titre : « Le Parrain » trouve aussi « Parrain, Le » et « Le.Parrain.1972 ».
+    /// (LIKE ne confond pas « É » et « é » : toute lettre accentuée y est libre)
+    static func like(_ title: String) -> String {
+        let art: Set<String> = ["le", "la", "les", "l", "the", "a", "an", "un", "une", "des"]
+        var w = title.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        if w.count > 1, art.contains(w[0].lowercased()) { w.removeFirst() }
+        return "%" + w.prefix(3).map { x in x.contains { $0.isASCII && $0.isLetter } ? String(x.map { $0.isASCII ? $0 : "_" }) : x }.joined(separator: "%") + "%"
     }
 }
 
@@ -558,9 +534,8 @@ enum MediaStore {
     /// Toutes les versions d'un titre (fournisseurs, langues, qualités), la plus adaptée en premier.
     static func versions(of it: MediaItem, pids: [String]) async -> [MediaItem] {
         let c = it.clean
-        let words = c.title.split(separator: " ").prefix(3).joined(separator: " ")
-        guard !pids.isEmpty, !words.isEmpty else { return [it] }
-        let like = "%" + words.replacingOccurrences(of: "%", with: "") + "%"
+        guard !pids.isEmpty else { return [it] }
+        let like = TitleTools.like(c.title)
         // même œuvre sous un autre nom (titre français / anglais) : même identifiant TMDB (fiche ou fournisseur)
         let tm = it.workKey.hasPrefix("t") ? String(it.workKey.dropFirst()) : ""
         let found = await Database.shared.read { db -> [MediaItem] in
