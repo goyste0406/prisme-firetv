@@ -13,7 +13,7 @@ import base64, concurrent.futures as cf, datetime, json, os, pathlib, sys, threa
 
 ICI = pathlib.Path(__file__).resolve().parent
 CACHE = pathlib.Path(os.environ.get("TMDB_CACHE", ICI / "cache")); SORTIE = pathlib.Path(os.environ.get("TMDB_SORTIE", ICI.parent / "maquette2" / "tmdb"))
-AFFICHES, FONDS = 6000, 110
+AFFICHES, FONDS = 12000, 110
 FIN = time.time() + float(os.environ.get("TMDB_DUREE", "50"))  # s'arrête proprement ; relancer pour continuer
 FR = {"f": 6, "s": 25}  # les titres français ont moins de votes dans le monde : ils comptent davantage ici
 TYPES = {"f": "movie", "s": "tv"}
@@ -80,7 +80,7 @@ def classe(T, k):
     return sorted((v for c, v in T.d.items() if c[0] == k and v[1]), key=lambda v: -(v[6] * (3 if v[3] >= an - 1 else 1) * (FR[k] if len(v) > 11 and v[11] == "fr" else 1) + v[7] * 5))
 
 def fiches():
-    T, D = Base("titres"), Base("details"); L = [("f", v[0]) for v in classe(T, "f")[:14000]] + [("s", v[0]) for v in classe(T, "s")[:6000]]
+    T, D = Base("titres"), Base("details"); L = [("f", v[0]) for v in classe(T, "f")[:45000]] + [("s", v[0]) for v in classe(T, "s")[:15000]]
     def une(t):
         k, i = t; r = api(f"{TYPES[k]}/{i}", append_to_response="credits")
         if r: D.mets(f"{k}{i}", [", ".join(c["name"] for c in r["credits"]["cast"][:6]), ", ".join(c["name"] for c in (r.get("created_by") if k == "s" else [c for c in r["credits"]["crew"] if c["job"] == "Director"]) or [])[:80]])
@@ -110,9 +110,9 @@ def images():
 
 def ranger():
     T, D = Base("titres"), Base("details"); d = CACHE / "img"; (SORTIE / "p").mkdir(parents=True, exist_ok=True); (SORTIE / "b").mkdir(exist_ok=True); P, Q = choix(T); num, back, paq = {}, [], []
-    for v in P + Q:
-        f = d / "p" / v[8][1:]
-        if f.exists(): num[v[8]] = len(paq); paq.append(base64.b64encode(f.read_bytes()).decode())
+    o = CACHE / "ordre.json"; avant = json.loads(o.read_text()) if o.exists() else []; deja = set(avant)  # numéros stables : les nouvelles affiches vont à la suite
+    ordre = [a for a in dict.fromkeys(avant + [v[8] for v in P + Q if v[8] not in deja]) if a in deja or (d / "p" / a[1:]).exists()]; o.write_text(json.dumps(ordre))
+    for a in ordre: num[a] = len(paq); paq.append(base64.b64encode((d / "p" / a[1:]).read_bytes()).decode())
     for i in range(0, len(paq), 50): (SORTIE / "p" / f"{i // 50}.json").write_text(json.dumps(paq[i:i + 50], separators=(",\n", ":")))
     for k, v in [("f", v) for v in [v for v in P if v[9]][:FONDS * 3 // 5]] + [("s", v) for v in [v for v in Q if v[9]][:FONDS * 2 // 5]]:
         f = d / "b" / v[9][1:] if v[9] else None

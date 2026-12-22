@@ -2,7 +2,7 @@
    même avec des centaines de milliers de titres. Aucune adresse de flux ni mot de passe n'est gardé. */
 const ADULT = /adult|xxx|porn|\+ ?18|18 ?\+|erotic/i;
 const strip = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const norm = s => strip(s).replace(/&/g, "et").replace(/[^a-z0-9]+/g, "");
+const norm = s => strip(s).replace(/&/g, "et").replace(/[^\p{L}\p{N}]+/gu, "");
 const TAGS = /\b(4k|uhd|fhd|full ?hd|hdlight|hdr10\+?|hdr|dv|hd|sd|hevc|h\.?26[45]|x26[45]|1080[pi]?|720p?|2160p?|multi|vostfr|vost|vff|vfq|vfi|vf2?|truefrench|french|web(?:-?dl|rip)?|blu-?ray|bdrip|dvdrip|imax|remux|atmos|10 ?bits?|raw|backup|secours)\b/gi;
 const LEAD = /^\s*(?:[\[(|]?\s*(?:FR|FRA|VF|VOSTFR|EN|UK|US|DE|ES|IT|AR|PL|TR|NL|PT|BE|CA|QC|4K)\s*[\])|:\-–]+\s*)+/i;
 const FOREIGN = /^\s*[\[(|]?\s*(?:EN|UK|US|USA|DE|GER|ES|ESP|IT|ITA|AR|ARA|PL|POL|TR|TUR|NL|PT|BR|RU|RO|AL|EX-?YU|GR|IN|KR|SE|DK|NO|FI)\s*[\])|:\-–]/;

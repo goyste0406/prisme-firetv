@@ -3,7 +3,7 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nf = n => Math.round(n || 0).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " "), pl = (n, a, b) => nf(n) + " " + (n > 1 ? b || a + "s" : a);
 const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h >>> 0 };
-const strip = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), norm = s => strip(s).replace(/&/g, "et").replace(/[^a-z0-9]+/g, "");
+const strip = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), norm = s => strip(s).replace(/&/g, "et").replace(/[^\p{L}\p{N}]+/gu, "");
 const KN = { f: ["film", "films"], s: ["série", "séries"], l: ["chaîne", "chaînes"] };
 
 /* ---------- réglages et profil : dans ce navigateur ---------- */
@@ -30,9 +30,9 @@ async function loadTmdb() {
 const GEN = { 28: "Action", 12: "Aventure", 16: "Animation", 35: "Comédie", 80: "Policier", 99: "Documentaire", 18: "Drame", 10751: "Familial", 14: "Fantastique", 36: "Histoire", 27: "Horreur", 10402: "Musique", 9648: "Mystère", 10749: "Romance", 878: "Science-Fiction", 10770: "Téléfilm", 53: "Thriller", 10752: "Guerre", 37: "Western", 10759: "Action", 10762: "Jeunesse", 10763: "Actualités", 10764: "Téléréalité", 10765: "Science-Fiction", 10766: "Feuilleton", 10767: "Talk-show", 10768: "Guerre" };
 function matchCat(cat) { // relie chaque titre à sa fiche ; seuls les titres sans fiche sont cherchés
   let hit = 0, tot = 0; if (!T.ok) return [0, cat.f.n + cat.s.n];
-  for (const k of ["f", "s"]) { const K = cat[k], keys = K.k.split("\n"), M = T.key[k], A = T[k];
+  for (const k of ["f", "s"]) { const K = cat[k], keys = K.k.split("\n"), names = K.t.split("\n"), M = T.key[k], A = T[k];
     for (let i = 0; i < K.n; i++) { tot++; if (K.tm[i] && T.byId[k].has(K.tm[i])) { hit++; continue } if (K.x[i] && T.byId[k].has(K.x[i])) { K.tm[i] = K.x[i]; hit++; continue }
-      const y = K.y[i], L = M.get(keys[i]) || (y ? T.sub[k].get(keys[i]) : null); if (!L) continue; let b = -1, bs = -1;
+      const y = K.y[i], L = M.get(keys[i]) || M.get(norm(names[i])) || (y ? T.sub[k].get(keys[i]) : null); if (!L) continue; let b = -1, bs = -1;
       for (const j of L) { const d = y ? Math.abs(A[j][3] - y) : 0; if (d > (k === "s" ? 3 : 1)) continue; const s = 10 - d * 4 + Math.log10(A[j][6] + 1); if (s > bs) { bs = s; b = j } }
       if (b >= 0) { K.tm[i] = A[b][0]; hit++ } } }
   return [hit, tot];
@@ -131,4 +131,6 @@ async function restore(say) {
 }
 /* après une mise à jour du paquet TMDB : on ne cherche que les titres encore sans fiche */
 function rematch() { let ch = 0; for (const p of U.provs) { const c = PROV[p.id]; if (!c) continue; const b = p.hit, [h, t] = matchCat(c); if (h !== b) { p.hit = h; p.tot = t; ch = 1; idb.set("cat:" + p.id, c).catch(() => { }) } } if (ch) save() }
-function missing(max = 20000) { const out = []; for (const k of ["f", "s"]) { const O = LIB[k]; for (const i of O.recent) { if (!O.tm[i]) out.push([k, O.t[i], O.y[i]]); if (out.length >= max) return out } } return out }
+/* les titres inventés par les catalogues d'essai n'existent pas sur TMDB : ils ne comptent pas */
+const realBits = () => LIB.src.reduce((s, id, i) => { const p = U.provs.find(x => x.id === id); return p && p.kind === "files" ? s | 1 << Math.min(i, 7) : s }, 0);
+function missing(max = 20000) { const out = [], bits = realBits(); for (const k of ["f", "s"]) { const O = LIB[k]; for (const i of O.recent) { if (!O.tm[i] && O.pm[i] & bits) out.push([k, O.t[i], O.y[i]]); if (out.length >= max) return out } } return out }
