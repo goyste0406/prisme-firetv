@@ -801,6 +801,7 @@ final class Visite: XCTestCase {
         step("E2-apple-tv-trouvees"); XCTAssertTrue(focused().contains("1 trouvée"), "aucune Apple TV trouvée : " + focused())
         jusqua("prisme ·", .down, max: 3); step("E3-pret"); XCTAssertTrue(focused().contains("prisme ·"), focused()); press(.select)
         Thread.sleep(forTimeInterval: 8); step("E4-envoye")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Envoyé ✓'")).firstMatch.waitForExistence(timeout: 30), "envoi non confirmé par l'autre Apple TV")
         Thread.sleep(forTimeInterval: 40); step("E5-fin")
     }
 

@@ -210,7 +210,10 @@ final class BackupLink: ObservableObject {
         var data: Data, type = "text/html; charset=utf-8", extra = ""
         // une autre Apple TV envoie sur « /sync » (elle ne connaît pas le code) : seulement en réception, toujours confirmé sur la TV
         let fromTV = mode == .receive && method == "POST" && path == "/sync"
-        if !path.hasPrefix("/" + token) && !fromTV {
+        if mode == .receive && method == "GET" && path == "/cle" {
+            // l'autre Apple TV demande la clé (publique) de cet envoi avant de chiffrer
+            data = Data(key.publicKey.rawRepresentation.base64EncodedString().utf8); type = "text/plain"
+        } else if !path.hasPrefix("/" + token) && !fromTV {
             data = Data(BackupLink.page("Code périmé", "Affiche à nouveau le code sur ta TV.", form: false).utf8)
             // adresses essayées au hasard par un autre appareil du Wi-Fi : la page se ferme
             misses += 1
@@ -306,7 +309,7 @@ enum LocalNet {
 /// Envoi vers une autre Apple TV : recherche des Apple TV « en réception » sur le Wi-Fi, puis envoi de la sauvegarde.
 @MainActor
 final class TVSender: ObservableObject {
-    struct Peer: Identifiable, Hashable { let name: String; let endpoint: NWEndpoint; let key: Data?; var id: String { name } }
+    struct Peer: Identifiable, Hashable { let name: String; let endpoint: NWEndpoint; var id: String { name } }
     @Published private(set) var peers: [Peer] = []
     @Published var state: String?
     /// pourquoi la recherche ne donne rien (réseau local refusé, Wi-Fi coupé)
@@ -318,14 +321,11 @@ final class TVSender: ObservableObject {
     func start() {
         wanted = true
         guard browser == nil else { return }
-        let b = NWBrowser(for: .bonjourWithTXTRecord(type: "_prisme._tcp", domain: nil), using: .tcp)
+        // recherche simple : en demandant aussi les informations jointes (clé), l'autre Apple TV pouvait ne jamais apparaître
+        let b = NWBrowser(for: .bonjour(type: "_prisme._tcp", domain: nil), using: .tcp)
         b.browseResultsChangedHandler = { [weak self] res, _ in
             let L = res.compactMap { r -> Peer? in
-                if case let .service(name, _, _, _) = r.endpoint {
-                    var pk: Data?
-                    if case let .bonjour(txt) = r.metadata { pk = txt["pk"].flatMap { Data(base64Encoded: $0) } }
-                    return Peer(name: name, endpoint: r.endpoint, key: pk)
-                }
+                if case let .service(name, _, _, _) = r.endpoint { return Peer(name: name, endpoint: r.endpoint) }
                 return nil
             }.sorted { $0.name < $1.name }
             Task { @MainActor in self?.peers = L }
@@ -353,29 +353,50 @@ final class TVSender: ObservableObject {
     }
     func stop() { wanted = false; browser?.cancel(); browser = nil; problem = nil }
 
-    /// Envoie la sauvegarde à l'Apple TV choisie (qui demande confirmation de son côté).
+    /// Envoie la sauvegarde à l'Apple TV choisie (qui demande confirmation de son côté) : sa clé d'abord, puis l'envoi chiffré.
     func send(to p: Peer) {
-        guard let k = p.key, let payload = BackupSeal.wrap(Backup.export(code: nil), to: k) else {
-            state = "« \(p.name) » a une ancienne version de prisme : mets-la à jour pour un envoi chiffré."
-            return
-        }
+        guard !sending else { return }
+        sending = true
         state = "Envoi à « \(p.name) »…"
-        let c = NWConnection(to: p.endpoint, using: .tcp)
-        c.stateUpdateHandler = { [weak self] st in
-            switch st {
-            case .ready:
-                // le chemin doit commencer par le code de la TV en réception : il est publié dans le nom du service
-                // (Bonjour ne le donne pas) — la TV en réception accepte donc aussi « /sync »
-                let head = "POST /sync HTTP/1.1\r\nHost: prisme\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
-                c.send(content: Data(head.utf8) + payload, completion: .contentProcessed { err in
-                    Task { @MainActor in self?.state = err == nil ? "Envoyé ✓ · confirme sur l'autre Apple TV" : "Envoi impossible." }
-                    c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in c.cancel() }
-                })
-            case .failed, .cancelled:
-                Task { @MainActor in if self?.state?.hasPrefix("Envoi à") == true { self?.state = "Envoi impossible." } }
-            default: break
+        Task {
+            defer { sending = false }
+            guard let k = await Self.ask(p.endpoint, "GET /cle", Data(), queue: queue) else { state = "« \(p.name) » ne répond pas. Vérifie qu'elle est toujours sur « Recevoir »."; return }
+            guard let pk = Data(base64Encoded: String(decoding: k, as: UTF8.self)), let payload = BackupSeal.wrap(Backup.export(code: nil), to: pk) else {
+                state = "« \(p.name) » a une ancienne version de prisme : mets-la à jour pour un envoi chiffré."
+                return
             }
+            let rep = await Self.ask(p.endpoint, "POST /sync", payload, queue: queue)
+            let ok = rep.map { String(decoding: $0, as: UTF8.self).contains("Envoyé à la TV") } ?? false
+            state = ok ? "Envoyé ✓ · confirme sur l'autre Apple TV" : rep == nil ? "Envoi impossible." : "« \(p.name) » a refusé la sauvegarde."
         }
-        c.start(queue: queue)
+    }
+    private var sending = false
+
+    /// Une demande à l'autre Apple TV ; rend le corps de sa réponse, ou nil (injoignable, ou rien après 30 s).
+    nonisolated private static func ask(_ to: NWEndpoint, _ what: String, _ body: Data, queue: DispatchQueue) async -> Data? {
+        await withCheckedContinuation { (k: CheckedContinuation<Data?, Never>) in
+            let c = NWConnection(to: to, using: .tcp)
+            var over = false   // lu et modifié seulement sur `queue`
+            func end(_ d: Data?) { guard !over else { return }; over = true; c.stateUpdateHandler = nil; c.cancel(); k.resume(returning: d) }
+            func read(_ got: Data) {
+                c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { d, _, done, err in
+                    let all = got + (d ?? Data())
+                    if case .ok(_, let code, let rep) = SmallHTTP.parse(all, maxBody: 1_000_000) { end(code == "200" ? rep : nil) }
+                    else if done || err != nil { end(nil) } else { read(all) }
+                }
+            }
+            c.stateUpdateHandler = { st in
+                switch st {
+                case .ready:
+                    let head = what + " HTTP/1.1\r\nHost: prisme\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                    c.send(content: Data(head.utf8) + body, completion: .contentProcessed { if $0 != nil { end(nil) } })
+                    read(Data())
+                case .failed, .cancelled: end(nil)
+                default: break
+                }
+            }
+            c.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 30) { end(nil) }
+        }
     }
 }
