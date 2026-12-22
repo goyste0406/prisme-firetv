@@ -539,7 +539,7 @@ final class Visite: XCTestCase {
         relaunch(["-prisme.debug.tab", "live"])
         shot("25-tv-accueil")
         // en-tête, puis « Explorer par univers » (catégories fixes), puis « En ce moment à la télé »
-        press(.down, 2); shot("25b-tv-univers")
+        press(.down, 2); shot("25b-tv-univers"); XCTAssertLessThan(scan().0?.f.minX ?? 9999, 300, "univers : première carte · " + focused())
         for i in 1...10 { press(.right); shot(String(format: "26-univers-%02d", i)) }
         press(.left, 9); shot("26b-univers-debut")
         // OK : le paquet s'ouvre en éventail par-dessus la page (simulateur), Retour le referme
@@ -558,6 +558,8 @@ final class Visite: XCTestCase {
         shot("28-pour-toi-maintenant")
         relaunch(["-prisme.debug.tab", "live"]); shot("28b-pour-toi-maintenant-relance")
         press(.down); shot("28c-pour-toi-maintenant-rangee")
+        // d'une rangée à l'autre, la sélection reste dans la première colonne
+        for i in 1...4 { press(.down); shot("28d-colonne-\(i)"); XCTAssertLessThan(scan().0?.f.minX ?? 9999, 300, "colonne gardée (\(i)) : " + focused()) }
     }
 
     func ficheSerie() {

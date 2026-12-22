@@ -8,7 +8,7 @@ extension Visite {
         var short: String { "« " + label.replacingOccurrences(of: "\n", with: " ").prefix(46) + " » (\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height)))" } }
 
     /// une seule photo de l'arbre des éléments par appui : toutes les cases, et celle qui est sélectionnée
-    private func scan() -> (Cell?, [Cell]) {
+    func scan() -> (Cell?, [Cell]) {
         guard let root = try? app.snapshot() else { return (nil, []) }
         var foc: Cell?, all: [Cell] = []
         func walk(_ s: XCUIElementSnapshot) {

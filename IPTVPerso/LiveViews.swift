@@ -203,6 +203,8 @@ struct LiveFrontView: View {
     var onHead: (Channel?) -> Void = { _ in }
     @FocusState private var deckFocus: String?
     @State private var lastDeck: String?
+    /// dernière carte choisie dans « Explorer par univers » : la sélection y revient en remontant
+    @State private var lastUnivers: String?
     @EnvironmentObject var store: ProviderStore
     @ObservedObject var prefs = LivePrefs.shared
     @State private var recent: [Channel] = []
@@ -245,7 +247,7 @@ struct LiveFrontView: View {
                 }
                 if !index.isEmpty {
                     rowTitle("Explorer par univers", "OK pour voir toutes les chaînes")
-                    row {
+                    fixedRow {
                         // OK ouvre le paquet en éventail par-dessus la page (simulateur : ldeck)
                         if !recent.isEmpty { UniverseCard(label: "Reprendre", icon: "arrow.counterclockwise", channels: recent, count: recent.count, focusTag: ($deckFocus, "rec")) { open("rec", ChannelDeck(title: "Reprendre", icon: "arrow.counterclockwise", channels: recent)) } }
                         if !favs.isEmpty { UniverseCard(label: "Favoris", icon: "star.fill", channels: favs, count: favs.count, focusTag: ($deckFocus, "fav")) { open("fav", ChannelDeck(title: "Favoris", icon: "star.fill", channels: favs)) } }
@@ -254,12 +256,13 @@ struct LiveFrontView: View {
                             if !L.isEmpty { UniverseCard(label: u.label, icon: u.icon, channels: L, count: L.count, focusTag: ($deckFocus, "u:" + u.rawValue)) { open("u:" + u.rawValue, ChannelDeck(title: u.label, icon: u.icon, channels: L)) } }
                         }
                     }
+                    .defaultFocus($deckFocus, universStart, priority: .userInitiated)
                 }
                 if !nowGenres.isEmpty {
                     // regroupement du simulateur : selon le programme diffusé maintenant (TF1 pendant un match → Sport),
                     // à part des catégories fixes ci-dessus
                     rowTitle("En ce moment à la télé", "selon le guide des programmes · OK pour voir les chaînes")
-                    row {
+                    fixedRow {
                         ForEach(nowGenres, id: \.0) { g in
                             UniverseCard(label: g.0.label, icon: g.0.icon, channels: g.1, count: g.1.count, focusTag: ($deckFocus, "now:" + g.0.rawValue)) { open("now:" + g.0.rawValue, ChannelDeck(title: g.0.label + " en ce moment", icon: g.0.icon, channels: g.1)) }
                         }
@@ -291,6 +294,7 @@ struct LiveFrontView: View {
             CategoryChannelsView(title: "Reprendre", loader: { await LiveIndex.resolve(ids: LivePrefs.shared.recent) }, play: play, guide: guide)
         }
         .task(id: "\(store.catalogVersion)|\(prefs.recent.first ?? "")|\(prefs.favorites.count)|\(index.count)") { await load() }
+        .onChange(of: deckFocus) { _, k in if let k, k == "rec" || k == "fav" || k.hasPrefix("u:") { lastUnivers = k } }
         .onChange(of: deckOpen) { _, o in
             if !o, let k = lastDeck { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { deckFocus = k } }
         }
@@ -298,6 +302,24 @@ struct LiveFrontView: View {
 
     /// ouvre un paquet et retient lequel, pour lui rendre la sélection quand il sera refermé
     private func open(_ key: String, _ d: ChannelDeck) { lastDeck = key; openDeck(d) }
+
+    private var universStart: String {
+        if let k = lastUnivers { return k }
+        if !recent.isEmpty { return "rec" }
+        if !favs.isEmpty { return "fav" }
+        let u = Univers.allCases.first { u in index.contains { $0.univers == u } }
+        return "u:" + (u?.rawValue ?? "")
+    }
+
+    /// rangée courte, dessinée en entier : tant qu'une rangée est hors de l'écran, une rangée « paresseuse » n'a pas encore
+    /// de cartes, et la sélection y entrait au milieu au lieu de rester dans sa colonne
+    private func fixedRow<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 28) { c() }.padding(.vertical, 20).padding(.horizontal, 18)
+        }
+        .scrollClipDisabled()
+        .focusSection()
+    }
 
     private func row<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         ScrollView(.horizontal) {
