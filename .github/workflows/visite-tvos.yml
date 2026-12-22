@@ -23,7 +23,7 @@ permissions:
 jobs:
   visite:
     runs-on: ${{ inputs.machine || 'macos-15-intel' }}
-    timeout-minutes: 110
+    timeout-minutes: ${{ inputs.seulement == 'envoi' && 180 || 110 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,10 +66,16 @@ jobs:
           mkdir -p shots
           RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='tvOS' and x['isAvailable']];print(r[-1]['identifier'])")
           DT=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Apple-TV-4K-3rd' in x['identifier'] or 'Apple TV 4K (3rd' in x['name']];print(d[0]['identifier'])")
+          # compiler d'abord : la 2e Apple TV ne démarre qu'une fois l'appli prête (la compilation peut dépasser une heure)
+          xcodebuild -workspace IPTVPerso.xcworkspace -scheme IPTVPerso -configuration Debug -destination "id=$UDID" -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_TESTABILITY=YES build-for-testing > build.log 2>&1 || { tail -40 build.log; exit 1; }
           UDID2=$(xcrun simctl create prisme-tv-2 "$DT" "$RT")
           xcrun simctl boot "$UDID2"
           xcrun simctl spawn "$UDID2" defaults write -g AppleLanguages -array fr
           nohup bash ci/receiver.sh "$UDID2" "$PWD/shots" > receiver.log 2>&1 &
+          # ne lancer la visite que lorsque l'appli est ouverte en réception
+          for i in $(seq 1 60); do grep -q -E "^(ouverte|echec)" receiver.log && break; sleep 10; done; cat receiver.log
+          grep -q "^ouverte" receiver.log || { echo "::error title=bilan-reception::2e Apple TV de test non prête"; exit 1; }
           echo "2e simulateur : $UDID2"
 
       - name: Visite (télécommande + captures)
@@ -79,7 +85,7 @@ jobs:
           TEST_RUNNER_SHOTS="$PWD/shots" TEST_RUNNER_ONLY="${{ inputs.seulement }}" xcodebuild -workspace IPTVPerso.xcworkspace -scheme IPTVPerso -configuration ${{ inputs.seulement == 'lot3g' && 'Release' || 'Debug' }} \
             -destination "id=$UDID" -derivedDataPath build-sim -resultBundlePath visite.xcresult \
             CODE_SIGNING_ALLOWED=${{ inputs.seulement == 'lot6' && 'YES' || 'NO' }} CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            ENABLE_TESTABILITY=YES test 2>&1 | tee test.log | grep -E "error:|Test Case|passed|failed|TEST (SUCCEEDED|FAILED)" || true
+            ENABLE_TESTABILITY=YES ${{ inputs.seulement == 'envoi' && 'test-without-building' || 'test' }} 2>&1 | tee test.log | grep -E "error:|Test Case|passed|failed|TEST (SUCCEEDED|FAILED)" || true
 
           # résumé lisible sans télécharger le journal : une annotation par échec, puis le total
           grep -aE "error: -|: error:|Test Case.*failed" test.log | sort -u | head -8 | cut -c1-600 | sed "s/^/::error title=test::/" || true
