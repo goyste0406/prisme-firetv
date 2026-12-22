@@ -29,6 +29,8 @@ enum TopShelfPublisher {
     static var lastTitle = ""
     /// journal de la visite de test
     static var note = ""
+    /// dernière erreur d'écriture (affichée dans Réglages)
+    static var failure = ""
     private static var pending: Task<Void, Never>?
 
     /// mise à jour un peu après l'événement (fin de lecture, changement de profil, import), sans gêner l'écran en cours
@@ -47,28 +49,37 @@ enum TopShelfPublisher {
         let title = ps.isGuest ? "Ce que prisme te propose, sans ouvrir l'appli"
             : (ps.isDuo ? "À deux" : ps.me.name) + " · ce que prisme te propose, sans ouvrir l'appli"
         last = cards; lastTitle = title
-        guard let dir = ShelfShared.folder else {
+        // chaque boîte accordée reçoit la rangée : le module la trouve même si l'outil d'installation a donné plusieurs boîtes
+        let dirs = ShelfShared.folders
+        guard !dirs.isEmpty else {
             note = "boîte partagée indisponible (signature) : \(cards.count) cartes calculées, rien d'écrit"
             PerfLog.ev("Top Shelf : " + note)
             return
         }
         var items: [ShelfShared.Item] = []
-        var keep = Set(["feed.json"])
+        var keep = Set(["feed.json", "pulse.json"]), failure = ""
         for c in cards {
             guard let img = await render(c), let jpg = img.jpegData(compressionQuality: 0.86) else { continue }
             let name = "c-" + stableHash(c.id + c.kicker + c.title + c.line + c.art + String(format: "%.3f", c.progress ?? -1)) + ".jpg"
-            if !FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) { try? jpg.write(to: dir.appendingPathComponent(name), options: .atomic) }
+            for dir in dirs where !FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) {
+                do { try jpg.write(to: dir.appendingPathComponent(name), options: .atomic) } catch { failure = error.localizedDescription }
+            }
             keep.insert(name)
             items.append(.init(id: c.id, image: name, play: c.play, open: c.open, okPlays: c.okPlays, label: c.kicker + " · " + c.title + " · " + c.line))
         }
         let feed = ShelfShared.Feed(title: title, items: items, at: Date())
-        ShelfShared.write(feed, to: dir)
+        for dir in dirs {
+            do { try ShelfShared.write(feed, to: dir) } catch { failure = error.localizedDescription }
+        }
+        self.failure = failure
         // anciennes cartes : effacées (seulement dans le dossier du Top Shelf)
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where !keep.contains(f) {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(f))
+        for dir in dirs {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where !keep.contains(f) {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(f))
+            }
         }
         TVTopShelfContentProvider.topShelfContentDidChange()
-        note = "\(items.count) cartes écrites dans la boîte partagée"
+        note = failure.isEmpty ? "\(items.count) cartes écrites dans la boîte partagée" : "écriture refusée : " + failure
         PerfLog.ev("Top Shelf : " + note + " · " + items.map(\.label).joined(separator: " | "))
     }
 
@@ -241,7 +252,7 @@ struct ShelfPreviewScreen: View {
         }
         .ignoresSafeArea()
         .task {
-            if let dir = ShelfShared.folder, let feed = ShelfShared.read(from: dir) {
+            if let dir = ShelfShared.latest, let feed = ShelfShared.read(from: dir) {
                 imgs = feed.items.compactMap { UIImage(contentsOfFile: dir.appendingPathComponent($0.image).path) }
                 title = feed.title
                 source = "boîte partagée : " + feed.items.map(\.label).joined(separator: " | ")

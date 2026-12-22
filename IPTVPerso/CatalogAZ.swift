@@ -113,8 +113,10 @@ struct CatalogAZView: View {
     @State private var f = BrowseFilter()
     @State private var res = BrowseResult()
     @State private var shown: [MediaItem] = []
-    @State private var from = 0, upTo = 0
-    @State private var ready = false, busy = false
+    @State private var from = 0
+    @State private var upTo = 0
+    @State private var ready = false
+    @State private var busy = false
     @State private var menu: String?
     @State private var letter = ""
     @State private var open: MediaItem?

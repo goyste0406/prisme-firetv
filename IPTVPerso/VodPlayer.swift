@@ -12,7 +12,7 @@ struct VodRequest: Identifiable {
     let title: String
     let subtitle: String
     let icon: String
-    let startAt: Double
+    var startAt: Double
     var next: (() -> VodRequest?)? = nil
     /// « En 2 soirées » : arrêt prévu (secondes) ; calé sur le début de chapitre le plus proche s'il y en a un à ± 10 min
     var stopAt: Double? = nil

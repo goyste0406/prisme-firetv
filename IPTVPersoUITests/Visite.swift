@@ -1158,6 +1158,7 @@ final class Visite: XCTestCase {
         // Steven : historique de test (Inception en cours, Dune vu en entier, Lupin S2 É3 en cours)
         relaunch(["-prisme.debug.shelf", "1", "-prisme.debug.tab", "films"], wait: 24)
         shot("S01-rangee-steven"); note("S01")
+        XCTAssertTrue(app.staticTexts["prisme.shelf"].label.hasPrefix("boîte partagée"), "rangée non écrite dans la boîte partagée : " + app.staticTexts["prisme.shelf"].label)
         press(.right); press(.right); shot("S02-rangee-droite")
         // à deux (Steven + Léa, goûts différents)
         relaunch(["-prisme.debug.shelf", "1", "-prisme.debug.profiles", "2", "-prisme.debug.duo", "1", "-prisme.debug.tastes", "1"], wait: 26)

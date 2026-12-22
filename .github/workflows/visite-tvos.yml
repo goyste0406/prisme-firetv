@@ -111,7 +111,7 @@ jobs:
           [ -n "$C" ] && cp "$C/Documents/donnees.txt" jpg/ 2>/dev/null || true
           # lot 6 : ce que l'appli a écrit pour le module Top Shelf (boîte partagée)
           G=$(xcrun simctl get_app_container "$UDID" com.steven.iptvperso group.com.steven.iptvperso 2>/dev/null || true)
-          if [ -n "$G" ] && [ -d "$G/TopShelf" ]; then for f in "$G"/TopShelf/*; do cp "$f" "jpg/topshelf-$(basename "$f")"; done; fi
+          if [ -n "$G" ] && [ -d "$G/Library/Caches/TopShelf" ]; then for f in "$G"/Library/Caches/TopShelf/*; do cp "$f" "jpg/topshelf-$(basename "$f")"; done; fi
           grep -E "error:|Test Case|passed|failed" test.log > jpg/test-resume.txt 2>/dev/null || true
           # rapports de plantage de l'appli dans le simulateur (s'il y en a), pour trouver la ligne en cause
           for f in ~/Library/Logs/DiagnosticReports/IPTVPerso*.ips ~/Library/Logs/DiagnosticReports/prisme*.ips; do [ -f "$f" ] && head -c 3000000 "$f" > "jpg/plantage-$(basename "$f" .ips).txt"; done 2>/dev/null || true

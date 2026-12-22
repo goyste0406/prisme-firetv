@@ -496,16 +496,18 @@ struct DataPanel: View {
 }
 
 /// 253 : diagnostic de la rangée Top Shelf (ce que l'appli sait vérifier elle-même, sans rien supposer).
+@MainActor
 enum ShelfDiag {
     static var text: String {
         let groups = ShelfShared.signedGroups()
-        guard let g = ShelfShared.groupID, let dir = ShelfShared.folder else {
+        guard let g = ShelfShared.groupID, let dir = ShelfShared.latest ?? ShelfShared.folder else {
             return groups.isEmpty && Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") != nil
                 ? "boîte partagée refusée par la signature : l'Apple TV ne montre que l'image fixe"
                 : "boîte partagée indisponible (\(groups.isEmpty ? "aucun groupe signé" : groups.joined(separator: ", "))) : image fixe seulement"
         }
         let feed = ShelfShared.read(from: dir)
         var parts = ["boîte « \(g) » accordée", "\(feed?.items.count ?? 0) carte(s)"]
+        if !TopShelfPublisher.failure.isEmpty { parts.append("écriture refusée : " + TopShelfPublisher.failure) }
         if let f = feed { parts.append("préparées le " + Fmt.day(f.at) + " à " + Fmt.hm(f.at)) }
         if let p = ShelfShared.readPulse(from: dir) { parts.append("module appelé le " + Fmt.day(p.at) + " à " + Fmt.hm(p.at)) }
         else { parts.append("module jamais appelé") }

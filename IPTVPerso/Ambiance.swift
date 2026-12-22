@@ -10,7 +10,8 @@ final class Ambiance: ObservableObject {
     static let onKey = "prisme.pref.ambiance"
     struct Lamp: Identifiable, Equatable { let id: String; let name: String; var on: Bool }
     @Published var lamps: [Lamp] = []
-    @Published var film = 0, pause = 30
+    @Published var film = 0
+    @Published var pause = 30
     @Published private(set) var problem: String?
     @Published private(set) var loading = false
     private var last = "fin"
