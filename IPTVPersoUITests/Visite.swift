@@ -776,15 +776,22 @@ final class Visite: XCTestCase {
     }
 
     /// 1.8 phase 0 — envoi vers une autre Apple TV : un 2e simulateur (lancé par le workflow) est en réception.
+    /// Étape notée sans capture : deux simulateurs à la fois saturent la machine, et une capture trop lente fait échouer le test.
+    private func step(_ name: String) {
+        Thread.sleep(forTimeInterval: 1.6)
+        log += name + " → " + focused() + "\n"
+        try? log.write(to: URL(fileURLWithPath: dir).appendingPathComponent("focus.txt"), atomically: true, encoding: .utf8)
+    }
+
     func envoi() {
         relaunch(["-prisme.debug.profiles", "2", "-prisme.debug.setFavs", "1", "-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 20)
-        press(.right); press(.down, 2); shot("E1-ligne-envoyer"); press(.select)
+        press(.right); press(.down, 2); step("E1-ligne-envoyer"); press(.select)
         // la 2e Apple TV s'installe pendant ce temps : jusqu'à 5 minutes
         for _ in 0..<50 where !focused().contains("1 trouvée") { Thread.sleep(forTimeInterval: 6) }
-        shot("E2-apple-tv-trouvees"); XCTAssertTrue(focused().contains("1 trouvée"), "aucune Apple TV trouvée : " + focused())
-        press(.down); shot("E3-pret"); XCTAssertTrue(focused().contains("prisme ·"), focused()); press(.select)
-        Thread.sleep(forTimeInterval: 8); shot("E4-envoye")
-        Thread.sleep(forTimeInterval: 40); shot("E5-fin")
+        step("E2-apple-tv-trouvees"); XCTAssertTrue(focused().contains("1 trouvée"), "aucune Apple TV trouvée : " + focused())
+        press(.down); step("E3-pret"); XCTAssertTrue(focused().contains("prisme ·"), focused()); press(.select)
+        Thread.sleep(forTimeInterval: 8); step("E4-envoye")
+        Thread.sleep(forTimeInterval: 40); step("E5-fin")
     }
 
     /// 1.7.1 — langue du contenu de Soleil : Français uniquement, Privilégier, puis retour à Tout garder.

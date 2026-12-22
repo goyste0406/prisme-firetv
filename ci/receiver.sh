@@ -20,7 +20,7 @@ for t in $(seq 1 15); do
 done
 ARGS="-prisme.debug.demoServer http://127.0.0.1:8099 -prisme.debug.tmdbKey test -prisme.debug.tmdbBase http://127.0.0.1:8099/tmdb/3 -prisme.debug.imgBase http://127.0.0.1:8099/img -prisme.debug.tab settings -prisme.debug.settings data -prisme.debug.receive 1 -prisme.debug.acceptAfter 25"
 xcrun simctl launch "$UDID2" com.steven.iptvperso $ARGS
-for k in $(seq -w 1 50); do sleep 10; xcrun simctl io "$UDID2" screenshot "$OUT/B-$k.png" >/dev/null 2>&1; done
+for k in $(seq -w 1 20); do sleep 25; xcrun simctl io "$UDID2" screenshot "$OUT/B-$k.png" >/dev/null 2>&1; done
 xcrun simctl terminate "$UDID2" com.steven.iptvperso
 xcrun simctl launch "$UDID2" com.steven.iptvperso -prisme.debug.demoServer http://127.0.0.1:8099 -prisme.debug.tab settings -prisme.debug.settings prof
 sleep 15; xcrun simctl io "$UDID2" screenshot "$OUT/B-99-apres-relance.png" >/dev/null 2>&1
