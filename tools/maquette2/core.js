@@ -18,13 +18,13 @@ const idb = (() => { let p; const open = () => p = p || new Promise((ok, ko) => 
   return { get: k => run("readonly", s => s.get(k)), set: (k, v) => run("readwrite", s => s.put(v, k)), del: k => run("readwrite", s => s.delete(k)) } })();
 
 /* ---------- fiches TMDB : fichiers posés à côté de la page, rien à retélécharger ---------- */
-const T = { ok: false, made: "", f: null, s: null, key: { f: null, s: null }, byId: { f: null, s: null }, back: new Set() };
+const T = { ok: false, made: "", f: null, s: null, key: { f: null, s: null }, sub: { f: null, s: null }, byId: { f: null, s: null }, back: new Set() };
 const J = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json() });
 async function loadTmdb() {
   let m; try { m = await J("tmdb/meta.json") } catch (e) { return false }
   T.meta = m; T.made = m.made; T.back = new Set(m.back || []);
   for (const k of ["f", "s"]) { const a = await J(`tmdb/${k}.json`), n = a.length; // [id, titre, titre d'origine, année, genres, note×10, votes, n° d'affiche]
-    T[k] = a; const by = new Map(), key = new Map(); for (let i = 0; i < n; i++) { const r = a[i]; by.set(r[0], i); for (const t of r[2] ? [r[1], r[2]] : [r[1]]) { const z = norm(t); if (!z) continue; const o = key.get(z); if (o) { if (o[o.length - 1] !== i) o.push(i) } else key.set(z, [i]) } } T.byId[k] = by; T.key[k] = key }
+    T[k] = a; const by = new Map(), key = new Map(); for (let i = 0; i < n; i++) { const r = a[i]; by.set(r[0], i); for (const t of r[2] ? [r[1], r[2]] : [r[1]]) { const z = norm(t); if (!z) continue; const o = key.get(z); if (o) { if (o[o.length - 1] !== i) o.push(i) } else key.set(z, [i]) } } const sub = new Map(); for (let i = 0; i < n; i++) { const c = a[i][1].search(/ ?[:–] | - /); if (c > 1) { const z = norm(a[i][1].slice(0, c)); if (z && !key.has(z)) { const o = sub.get(z); if (o) o.push(i); else sub.set(z, [i]) } } } T.byId[k] = by; T.key[k] = key; T.sub[k] = sub }
   return T.ok = true;
 }
 const GEN = { 28: "Action", 12: "Aventure", 16: "Animation", 35: "Comédie", 80: "Policier", 99: "Documentaire", 18: "Drame", 10751: "Familial", 14: "Fantastique", 36: "Histoire", 27: "Horreur", 10402: "Musique", 9648: "Mystère", 10749: "Romance", 878: "Science-Fiction", 10770: "Téléfilm", 53: "Thriller", 10752: "Guerre", 37: "Western", 10759: "Action", 10762: "Jeunesse", 10763: "Actualités", 10764: "Téléréalité", 10765: "Science-Fiction", 10766: "Feuilleton", 10767: "Talk-show", 10768: "Guerre" };
@@ -32,17 +32,17 @@ function matchCat(cat) { // relie chaque titre à sa fiche ; seuls les titres sa
   let hit = 0, tot = 0; if (!T.ok) return [0, cat.f.n + cat.s.n];
   for (const k of ["f", "s"]) { const K = cat[k], keys = K.k.split("\n"), M = T.key[k], A = T[k];
     for (let i = 0; i < K.n; i++) { tot++; if (K.tm[i] && T.byId[k].has(K.tm[i])) { hit++; continue } if (K.x[i] && T.byId[k].has(K.x[i])) { K.tm[i] = K.x[i]; hit++; continue }
-      const L = M.get(keys[i]); if (!L) continue; const y = K.y[i]; let b = -1, bs = -1;
+      const y = K.y[i], L = M.get(keys[i]) || (y ? T.sub[k].get(keys[i]) : null); if (!L) continue; let b = -1, bs = -1;
       for (const j of L) { const d = y ? Math.abs(A[j][3] - y) : 0; if (d > (k === "s" ? 3 : 1)) continue; const s = 10 - d * 4 + Math.log10(A[j][6] + 1); if (s > bs) { bs = s; b = j } }
       if (b >= 0) { K.tm[i] = A[b][0]; hit++ } } }
   return [hit, tot];
 }
-const OV = {}; async function overview(k, id) { const i = T.ok ? T.byId[k].get(id) : undefined; if (i === undefined) return null; const sh = i / 1000 | 0, key = k + sh; OV[key] = OV[key] || J(`tmdb/${k}-txt-${sh}.json`).catch(() => { delete OV[key]; return null }); const a = await OV[key]; return a && a[i % 1000] }
+const OV = {}; async function overview(k, id) { const i = T.ok ? T.byId[k].get(id) : undefined; if (i === undefined) return null; const sh = i / 2500 | 0, key = k + sh; OV[key] = OV[key] || J(`tmdb/${k}-txt-${sh}.json`).catch(() => { delete OV[key]; return null }); const a = await OV[key]; return a && a[i % 2500] }
 
-/* affiches : par paquets de 24, chargées à la demande */
-const PK = new Map(); const PER = 24;
+/* affiches : par paquets de 50, chargées à la demande */
+const PK = new Map(); const PER = 50;
 function posterPack(n) { let p = PK.get(n); if (p) { PK.delete(n); PK.set(n, p); return p } p = J(`tmdb/p/${n}.json`).then(a => a.map(b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++)u[i] = s.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: "image/jpeg" })) })).catch(() => { PK.delete(n); return null }); PK.set(n, p);
-  if (PK.size > 60) { const [k, v] = PK.entries().next().value; PK.delete(k); v.then(a => a && setTimeout(() => a.forEach(u => URL.revokeObjectURL(u)), 4000)) } return p }
+  if (PK.size > 30) { const [k, v] = PK.entries().next().value; PK.delete(k); v.then(a => a && setTimeout(() => a.forEach(u => URL.revokeObjectURL(u)), 4000)) } return p }
 function hydrate(root) { for (const im of $$("img[data-p]", root)) { const n = +im.dataset.p; im.removeAttribute("data-p"); posterPack(n / PER | 0).then(a => { if (a && a[n % PER]) { im.onload = () => im.classList.add("ok"); im.src = a[n % PER] } }) } }
 
 /* ---------- bibliothèque : tous les fournisseurs réunis, un titre = une affiche ---------- */

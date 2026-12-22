@@ -13,8 +13,9 @@ import base64, concurrent.futures as cf, datetime, json, os, pathlib, sys, threa
 
 ICI = pathlib.Path(__file__).resolve().parent
 CACHE = pathlib.Path(os.environ.get("TMDB_CACHE", ICI / "cache")); SORTIE = pathlib.Path(os.environ.get("TMDB_SORTIE", ICI.parent / "maquette2" / "tmdb"))
-AFFICHES, FONDS = 4800, 220
+AFFICHES, FONDS = 6000, 110
 FIN = time.time() + float(os.environ.get("TMDB_DUREE", "50"))  # s'arrête proprement ; relancer pour continuer
+FR = {"f": 6, "s": 25}  # les titres français ont moins de votes dans le monde : ils comptent davantage ici
 TYPES = {"f": "movie", "s": "tv"}
 verrou = threading.Lock()
 
@@ -47,7 +48,7 @@ class Base:
         with verrou: s.d[k] = v; s.f.write(json.dumps([k, v], ensure_ascii=False, separators=(",", ":")) + "\n")
 
 def court(k, x):
-    return [x["id"], x.get("title") or x.get("name") or "", x.get("original_title") or x.get("original_name") or "", int((x.get("release_date") or x.get("first_air_date") or "0")[:4] or 0), x.get("genre_ids", [])[:3], round(x.get("vote_average", 0) * 10), x.get("vote_count", 0), x.get("popularity", 0), x.get("poster_path") or "", x.get("backdrop_path") or "", x.get("overview") or ""]
+    return [x["id"], x.get("title") or x.get("name") or "", x.get("original_title") or x.get("original_name") or "", int((x.get("release_date") or x.get("first_air_date") or "0")[:4] or 0), x.get("genre_ids", [])[:3], round(x.get("vote_average", 0) * 10), x.get("vote_count", 0), x.get("popularity", 0), x.get("poster_path") or "", x.get("backdrop_path") or "", x.get("overview") or "", x.get("original_language") or ""]
 
 def tous(taches, f, n=24):
     fait = 0
@@ -76,7 +77,7 @@ def liste():
 
 def classe(T, k):
     an = datetime.date.today().year  # connus et bien notés d'abord, avec un coup de pouce aux récents
-    return sorted((v for c, v in T.d.items() if c[0] == k and v[1]), key=lambda v: -(v[6] * (3 if v[3] >= an - 1 else 1) + v[7] * 5))
+    return sorted((v for c, v in T.d.items() if c[0] == k and v[1]), key=lambda v: -(v[6] * (3 if v[3] >= an - 1 else 1) * (FR[k] if len(v) > 11 and v[11] == "fr" else 1) + v[7] * 5))
 
 def fiches():
     T, D = Base("titres"), Base("details"); L = [("f", v[0]) for v in classe(T, "f")[:14000]] + [("s", v[0]) for v in classe(T, "s")[:6000]]
@@ -112,16 +113,16 @@ def ranger():
     for v in P + Q:
         f = d / "p" / v[8][1:]
         if f.exists(): num[v[8]] = len(paq); paq.append(base64.b64encode(f.read_bytes()).decode())
-    for i in range(0, len(paq), 24): (SORTIE / "p" / f"{i // 24}.json").write_text(json.dumps(paq[i:i + 24], separators=(",\n", ":")))
-    for v in P + Q:
+    for i in range(0, len(paq), 50): (SORTIE / "p" / f"{i // 50}.json").write_text(json.dumps(paq[i:i + 50], separators=(",\n", ":")))
+    for k, v in [("f", v) for v in [v for v in P if v[9]][:FONDS * 3 // 5]] + [("s", v) for v in [v for v in Q if v[9]][:FONDS * 2 // 5]]:
         f = d / "b" / v[9][1:] if v[9] else None
-        if f and f.exists(): (SORTIE / "b" / f"{v[0]}.jpg").write_bytes(f.read_bytes()); back.append(v[0])
+        if f and f.exists(): (SORTIE / "b" / f"{k}{v[0]}.jpg").write_bytes(f.read_bytes()); back.append(f"{k}{v[0]}")
     n = {}
     for k in "fs":
         L = classe(T, k)[:45000 if k == "f" else 15000]; n[k] = len(L)
         ecrire = lambda nom, X: (SORTIE / nom).write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in X) + "\n]")
         ecrire(f"{k}.json", [[v[0], v[1], v[2] if v[2] != v[1] else "", v[3], v[4], v[5], v[6], num.get(v[8], -1)] for v in L])
-        for i in range(0, len(L), 1000): ecrire(f"{k}-txt-{i // 1000}.json", [[v[10][:420].rsplit(" ", 1)[0] + "…" if len(v[10]) > 420 else v[10], *D.d.get(f"{k}{v[0]}", ["", ""])] for v in L[i:i + 1000]])
+        for i in range(0, len(L), 2500): ecrire(f"{k}-txt-{i // 2500}.json", [[v[10][:420].rsplit(" ", 1)[0] + "…" if len(v[10]) > 420 else v[10], *D.d.get(f"{k}{v[0]}", ["", ""])] for v in L[i:i + 2500]])
     (SORTIE / "meta.json").write_text(json.dumps({"made": datetime.datetime.now().isoformat(), "posters": len(paq), "back": back, **n})); print(n, len(paq), "affiches", len(back), "fonds")
 
 if __name__ == "__main__":
