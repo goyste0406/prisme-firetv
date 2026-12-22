@@ -53,7 +53,7 @@ jobs:
           BLD=$($PB -c "Print CFBundleVersion" "$APP/Info.plist")
           PLAT=$($PB -c "Print CFBundleSupportedPlatforms:0" "$APP/Info.plist")
           echo "Bundle ID : $BID · Version : $VER · Build : $BLD · Plateforme : $PLAT"
-          # Apparition ajoute lui-même le suffixe d'équipe (.5Q7T95F5D3) : on doit livrer exactement com.steven.iptvperso
+          # l'outil d'installation ajoute lui-même le suffixe d'équipe (.5Q7T95F5D3) : on doit livrer exactement com.steven.iptvperso
           if [ "$BID" != "com.steven.iptvperso" ]; then echo "::error::Bundle ID inattendu ($BID) : compilation arrêtée"; exit 1; fi
           if [ "$PLAT" != "AppleTVOS" ]; then echo "::error::Plateforme inattendue ($PLAT) : compilation arrêtée"; exit 1; fi
           # lot 6 : module Top Shelf (identifiant dérivé de celui de PRISME, même version et même build)
@@ -73,7 +73,7 @@ jobs:
           rm -rf Payload/IPTVPerso.app/PlugIns
           zip -qry prisme-AppleTV-sans-TopShelf.ipa Payload
           # 2. IPA avec le module Top Shelf : signature locale (ad hoc) qui porte seulement la demande de boîte partagée,
-          #    pour qu'Apparition la reprenne en signant avec ton compte. Le Bundle ID ne change pas.
+          #    pour que l'outil d'installation la reprenne en signant avec ton compte. Le Bundle ID ne change pas.
           rm -rf Payload && mkdir -p Payload && cp -R "$APP" Payload/
           A=Payload/IPTVPerso.app
           for f in "$A"/Frameworks/*.framework "$A"/Frameworks/*.dylib; do [ -e "$f" ] && codesign -f -s - "$f"; done
@@ -84,14 +84,23 @@ jobs:
           zip -qry prisme-AppleTV.ipa Payload
           ls -lh prisme-AppleTV.ipa prisme-AppleTV-sans-TopShelf.ipa
 
+      # une compilation d'essai (autre branche) ne remplace jamais la version publique, que le Raspberry Pi installe tout seul
+      - name: Garder l'IPA d'essai (autre branche que appletv)
+        if: github.ref != 'refs/heads/appletv'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa-essai
+          path: "*.ipa"
+
       - name: Publier la dernière version (Releases)
+        if: github.ref == 'refs/heads/appletv'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTE="Version $VER (build $BLD) du $(date -u '+%d/%m/%Y %H:%M') UTC · commit ${GITHUB_SHA::7}
-          Bundle ID : $BID (Apparition y ajoute ton suffixe d'équipe .5Q7T95F5D3 : même appli que celle installée, mise à jour)
+          Bundle ID : $BID (l'outil d'installation y ajoute ton suffixe d'équipe .5Q7T95F5D3 : même appli que celle installée, mise à jour)
           Plateforme : tvOS ($PLAT)
-          À installer avec Apparition (Apple ID gratuit), à rafraîchir tous les 7 jours."
+          Installation et renouvellement automatiques par le Raspberry Pi (voir docs/raspberry-pi.md), ou à la main avec Apparition tous les 7 jours."
           if gh release view appletv-latest >/dev/null 2>&1; then
             gh release upload appletv-latest prisme-AppleTV.ipa prisme-AppleTV-sans-TopShelf.ipa --clobber
             gh release edit appletv-latest --notes "$NOTE"

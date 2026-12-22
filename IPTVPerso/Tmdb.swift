@@ -128,6 +128,9 @@ final class FicheService: ObservableObject {
     @Published var version = 0          // change quand de nouvelles fiches arrivent (les écrans se mettent à jour)
     @Published var lastError: String?
     private var task: Task<Void, Never>?
+    /// numéro du passage en cours : un ancien passage (interrompu) qui se termine en retard ne touche plus à l'état du
+    /// nouveau — sinon deux passages finissaient par tourner ensemble
+    private var turn = 0
 
     /// Réglages › Accueils et notes : pause demandée (jusqu'à la reprise), ou mode « Jamais » (une fiche arrive quand on l'ouvre)
     @Published var paused = false
@@ -136,14 +139,26 @@ final class FicheService: ObservableObject {
         // 253 : chaque passage repart de zéro (l'anneau de chargement montre l'avancement de ce passage)
         done = 0; total = 0; kindDone = [:]; kindTotal = [:]
         running = true
-        task = Task.detached(priority: .background) { await FicheWorker().run() ; await MainActor.run { FicheService.shared.task = nil; FicheService.shared.running = false } }
+        turn += 1
+        let t = turn
+        task = Task.detached(priority: .background) {
+            await FicheWorker().run()
+            await MainActor.run {
+                let s = FicheService.shared
+                guard s.turn == t else { return }
+                s.task = nil; s.running = false
+            }
+        }
     }
-    func restart() { task?.cancel(); task = nil; start() }
-    func pause() { paused = true; task?.cancel(); task = nil; running = false }
+    private func cancel() { turn += 1; task?.cancel(); task = nil; running = false }
+    func restart() { cancel(); start() }
+    /// Retour dans l'appli : reprend si le passage précédent s'était arrêté faute de connexion
+    func retryAfterError() { if lastError != nil { start() } }
+    func pause() { paused = true; cancel() }
     func resume() { paused = false; start() }
     /// « Tout retélécharger » : efface les fiches téléchargées par prisme (pas Ma liste, ni l'historique, ni les réglages) et recommence
     func redownloadAll() async {
-        task?.cancel(); task = nil; running = false
+        cancel()
         await Database.shared.read { db in db.run("DELETE FROM fiche"); db.run("DELETE FROM fmiss") }
         done = 0; total = 0; version += 1
         start()
@@ -161,6 +176,7 @@ struct FicheWorker {
             return
         }
         await MainActor.run { FicheService.shared.lastError = nil }
+        var deadBatches = 0
         for kind in [MediaKind.film, .series] {
             let todo = await candidates(kind)
             await MainActor.run { FicheService.shared.total += todo.count; FicheService.shared.kindTotal[kind.rawValue, default: 0] += todo.count }
@@ -171,19 +187,30 @@ struct FicheWorker {
                 if Task.isCancelled { return }
                 let batch = Array(todo[i..<min(todo.count, i + 24)])
                 i += batch.count
-                var rows: [[Any?]] = [], misses: [[Any?]] = []
-                await withTaskGroup(of: (MediaItem, [Any?]?).self) { g in
+                var rows: [[Any?]] = [], misses: [[Any?]] = [], failed = 0
+                await withTaskGroup(of: (MediaItem, Found).self) { g in
                     var it = batch.makeIterator()
                     for _ in 0..<4 { if let m = it.next() { g.addTask { (m, await fetch(api, m)) } } }
                     while let done = await g.next() {
                         let (m, r) = done
-                        if let r { rows.append(r) } else { misses.append([kind.rawValue, m.clean.key, Int(Date().timeIntervalSince1970)]) }
+                        switch r {
+                        case .row(let v): rows.append(v)
+                        case .unknown: misses.append([kind.rawValue, m.clean.key, Int(Date().timeIntervalSince1970)])
+                        case .failed: failed += 1     // pas noté « introuvable » : réessayé au prochain passage
+                        }
                         if let n = it.next() { g.addTask { (n, await fetch(api, n)) } }
                     }
                 }
                 await Database.shared.read { db in
                     db.insertMany(FicheWorker.insertSQL, rows)
                     db.insertMany("INSERT OR REPLACE INTO fmiss VALUES(?,?,?)", misses)
+                }
+                if Task.isCancelled { return }
+                // deux lots de suite sans aucune réponse : la connexion est coupée, inutile de parcourir tout le catalogue
+                deadBatches = failed == batch.count ? deadBatches + 1 : 0
+                if deadBatches >= 2 {
+                    await MainActor.run { FicheService.shared.lastError = "Connexion à TMDB interrompue : la suite des fiches au prochain retour dans prisme." }
+                    return
                 }
                 let n = batch.count
                 await MainActor.run { FicheService.shared.done += n; FicheService.shared.kindDone[kind.rawValue, default: 0] += n; FicheService.shared.version += 1; PerfLog.ev("Fiches +\(n) v\(FicheService.shared.version)") }
@@ -345,7 +372,7 @@ struct FicheWorker {
             item = MediaItem(kind: m.kind, pid: m.pid, sid: m.sid, name: m.name, year: m.year, icon: m.icon, cid: m.cid, ext: m.ext,
                              rating: m.rating, added: m.added, tmdb: String(tmdbHint), plot: m.plot)
         }
-        guard let row = await FicheWorker().fetch(TmdbAPI(key: key), item) else { return nil }
+        guard case .row(let row) = await FicheWorker().fetch(TmdbAPI(key: key), item) else { return nil }
         let k = m.kind, ck = m.clean.key
         let f = await Database.shared.read { db -> Fiche? in
             db.insertMany(FicheWorker.insertSQL, [row])
@@ -385,17 +412,23 @@ struct FicheWorker {
         return out + refresh
     }
 
+    /// Résultat pour un titre : sa fiche, « TMDB ne le connaît pas », ou pas de réponse (à réessayer).
+    enum Found { case row([Any?]), unknown, failed }
+
     /// Une fiche : l'identifiant TMDB du fournisseur s'il existe, sinon recherche par titre et année.
-    func fetch(_ api: TmdbAPI, _ m: MediaItem) async -> [Any?]? {
+    func fetch(_ api: TmdbAPI, _ m: MediaItem) async -> Found {
         let tv = m.kind == .series
         let c = m.clean
         var id = Int(m.tmdb) ?? 0
         if id == 0 {
             var q = [("query", c.title), ("language", "fr-FR")]
             if c.year > 0 { q.append((tv ? "first_air_date_year" : "year", String(c.year))) }
-            guard var res = await api.get(tv ? "/search/tv" : "/search/movie", q)?["results"] as? [[String: Any]] else { return nil }
+            guard case .ok(let found) = await api.reply(tv ? "/search/tv" : "/search/movie", q), var res = found["results"] as? [[String: Any]] else { return .failed }
             // année du fournisseur parfois fausse : sans résultat, on cherche aussi sans l'année
-            if res.isEmpty, c.year > 0, let r2 = await api.get(tv ? "/search/tv" : "/search/movie", [("query", c.title), ("language", "fr-FR")])?["results"] as? [[String: Any]] { res = r2 }
+            if res.isEmpty, c.year > 0 {
+                guard case .ok(let again) = await api.reply(tv ? "/search/tv" : "/search/movie", [("query", c.title), ("language", "fr-FR")]) else { return .failed }
+                res = again["results"] as? [[String: Any]] ?? []
+            }
             var best: (Int, Double) = (0, 0)
             for r in res.prefix(8) {
                 let names = [r["title"], r["name"], r["original_title"], r["original_name"]].compactMap { $0 as? String }
@@ -405,12 +438,17 @@ struct FicheWorker {
                 let score = sim + (c.year > 0 && y > 0 ? (abs(y - c.year) <= 1 ? 0.25 : -0.3) : 0) + min(0.1, (r["popularity"] as? Double ?? 0) / 500)
                 if (r["adult"] as? Bool) != true, score > best.1 { best = ((r["id"] as? Int) ?? 0, score) }
             }
-            guard best.1 >= 0.62 else { return nil }
+            guard best.1 >= 0.62 else { return .unknown }
             id = best.0
         }
         let append = tv ? "aggregate_credits,watch/providers,images,content_ratings,keywords" : "credits,watch/providers,images,release_dates,keywords"
-        guard let d = await api.get((tv ? "/tv/" : "/movie/") + String(id), [("language", "fr-FR"), ("append_to_response", append), ("include_image_language", "fr,en,null")]),
-              (d["adult"] as? Bool) != true else { return nil }
+        let d: [String: Any]
+        switch await api.reply((tv ? "/tv/" : "/movie/") + String(id), [("language", "fr-FR"), ("append_to_response", append), ("include_image_language", "fr,en,null")]) {
+        case .ok(let x): d = x
+        case .notFound: return .unknown
+        case .failed: return .failed
+        }
+        guard (d["adult"] as? Bool) != true else { return .unknown }
         let title = (d[tv ? "name" : "title"] as? String) ?? c.title
         let genres = ((d["genres"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
         let runtime = tv ? (((d["episode_run_time"] as? [Int]) ?? []).first ?? 0) : ((d["runtime"] as? Int) ?? 0)
@@ -446,7 +484,7 @@ struct FicheWorker {
                 (coll?["id"] as? Int) ?? 0, castJ, wpJ, (coll?["name"] as? String) ?? "", countries, director, logo, compJ, FicheWorker.frCert(d, tv: tv),
                 FicheWorker.keywords(d, tv: tv)]
         let extra: [Any?] = FicheWorker.dates(d, tv: tv)
-        return row + extra
+        return .row(row + extra)
     }
 
     /// relfr, relvod, lastair, nextep, seasons, pop — tirés de la même réponse TMDB (aucune requête en plus).
@@ -477,20 +515,30 @@ struct FicheWorker {
 
 struct TmdbAPI {
     let key: String
+    /// `failed` : pas de réponse exploitable (coupure, délai, serveur en panne) — à réessayer plus tard, à ne jamais
+    /// confondre avec « ce titre n'existe pas chez TMDB » (`notFound`)
+    enum Reply { case ok([String: Any]), notFound, failed }
+
     func get(_ path: String, _ q: [(String, String)] = []) async -> [String: Any]? {
+        if case .ok(let d) = await reply(path, q) { return d }
+        return nil
+    }
+
+    func reply(_ path: String, _ q: [(String, String)] = []) async -> Reply {
         var c = URLComponents(string: Debug.tmdbBase + path)
         c?.queryItems = [URLQueryItem(name: "api_key", value: key)] + q.map { URLQueryItem(name: $0.0, value: $0.1) }
-        guard let url = c?.url else { return nil }
+        guard let url = c?.url else { return .failed }
         for attempt in 0..<3 {
             var req = URLRequest(url: url); req.timeoutInterval = 20
-            guard let res = try? await URLSession.shared.data(for: req) else { return nil }
+            guard let res = try? await URLSession.shared.data(for: req) else { return .failed }
             let (data, resp) = res
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 429 { try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 * (attempt + 1))); continue }
-            guard code == 200 else { return nil }
-            return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if code == 404 { return .notFound }
+            guard code == 200, let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .failed }
+            return .ok(d)
         }
-        return nil
+        return .failed
     }
 
     /// Ressemblance de deux titres (0 à 1), sans accents ni ponctuation.

@@ -16,23 +16,18 @@ enum DiagLog {
     private static let runningKey = "prisme.diag.running"
     private static let lastScreenKey = "prisme.diag.screen"
 
-    private static var file: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("prisme-journal.txt")
-    }
+    private static let file = AppFile(name: "prisme-journal.txt", first: .applicationSupportDirectory)
 
     nonisolated static func add(_ s: String) {
         lock.lock(); defer { lock.unlock() }
         if !loaded {
             loaded = true
-            if let f = file, let t = try? String(contentsOf: f, encoding: .utf8) { lines = t.split(separator: "\n").map(String.init) }
+            if let d = file.read(), let t = String(data: d, encoding: .utf8) { lines = t.split(separator: "\n").map(String.init) }
         }
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "dd/MM HH:mm:ss"
         lines.append(f.string(from: Date()) + "  " + s)
         if lines.count > 400 { lines.removeFirst(lines.count - 400) }
-        guard let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        file.write(Data((lines.joined(separator: "\n") + "\n").utf8))
     }
 
     static var text: String {
@@ -65,6 +60,10 @@ enum DiagLog {
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in active = false }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
             UserDefaults.standard.set(true, forKey: runningKey); lastPong = Date()
+        }
+        // réglages, historique et listes de tous les profils : tvOS limite leur taille (l'appli serait fermée au-delà)
+        NotificationCenter.default.addObserver(forName: UserDefaults.sizeLimitExceededNotification, object: nil, queue: .main) { _ in
+            add("⚠︎ réglages et historique : la taille approche la limite de tvOS")
         }
         watchdog()
     }

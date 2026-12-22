@@ -235,6 +235,7 @@ struct ProviderAnalysis {
         // guide : taille annoncée (ou premiers octets), sans tout télécharger
         if var c = URLComponents(string: acc.baseURL + "/xmltv.php") {
             c.queryItems = [URLQueryItem(name: "username", value: acc.username), URLQueryItem(name: "password", value: acc.password)]
+            c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
             if let u = c.url {
                 var r = URLRequest(url: u); r.timeoutInterval = 20; r.httpMethod = "HEAD"
                 if let (_, resp) = try? await URLSession.shared.data(for: r), let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) {
@@ -242,7 +243,9 @@ struct ProviderAnalysis {
                 }
                 if a.epgBytes <= 0, let (bytes, resp) = try? await URLSession.shared.bytes(from: u), (resp as? HTTPURLResponse)?.statusCode ?? 0 < 300 {
                     var n = 0
-                    for try await _ in bytes { n += 1; if n > 60_000 { break } }
+                    // une coupure ici ne doit pas faire échouer toute la vérification : le guide est facultatif
+                    do { for try await _ in bytes { n += 1; if n > 60_000 { break } } } catch {}
+                    bytes.task.cancel()     // libère la connexion (certains abonnements n'en autorisent qu'une)
                     a.epgBytes = n
                 }
             }
@@ -379,26 +382,13 @@ final class PhonePairing: ObservableObject {
             guard let self else { return }
             var buf = buffer
             if let data { buf.append(data) }
-            if let req = PhonePairing.request(buf) {
-                Task { @MainActor in self.respond(c, req) }
-            } else if done || err != nil || buf.count > 200_000 {
-                c.cancel()
-            } else {
-                self.receive(c, buffer: buf)
+            switch SmallHTTP.parse(buf, maxBody: 200_000) {
+            case .ok(let method, let path, let body):
+                Task { @MainActor in self.respond(c, (method, path, String(decoding: body, as: UTF8.self))) }
+            case .more where !done && err == nil: self.receive(c, buffer: buf)
+            default: c.cancel()
             }
         }
-    }
-
-    /// Requête HTTP complète : (méthode, chemin, corps)
-    nonisolated private static func request(_ d: Data) -> (String, String, String)? {
-        guard let s = String(data: d, encoding: .utf8), let end = s.range(of: "\r\n\r\n") else { return nil }
-        let head = s[..<end.lowerBound], body = String(s[end.upperBound...])
-        let first = head.split(separator: "\r\n").first.map(String.init) ?? ""
-        let parts = first.split(separator: " ").map(String.init)
-        guard parts.count >= 2 else { return nil }
-        let len = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
-        guard body.utf8.count >= len else { return nil }
-        return (parts[0], parts[1], body)
     }
 
     private func respond(_ c: NWConnection, _ r: (String, String, String)) {

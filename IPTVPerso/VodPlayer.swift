@@ -171,6 +171,8 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     private var sourceIndex = 0
     private var zapWork: DispatchWorkItem?
     private var recent: [Int] = []
+    /// coupures récentes du direct (reconnexion automatique, limitée)
+    private var drops: [Date] = []
     // 1.8 phase 1 : fin de lecture, intro, langue, journal
     private var mem = SeriesMemory()
     private var intro: (s: Double, e: Double, chap: Bool)?
@@ -240,8 +242,13 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         player.drawable = videoView
         player.delegate = self
         start()
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.savePosition() }
-        minuteTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.minuteCheck() }
+    }
+
+    /// Place gardée toutes les 10 s, programme en cours et heure du coucher toutes les 20 s. Relancés à chaque départ de
+    /// lecture : un replay ouvert par-dessus le direct les arrête, et ils ne repartaient pas au retour sur la chaîne.
+    private func startTimers() {
+        if saveTimer == nil { saveTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.savePosition() } }
+        if minuteTimer == nil { minuteTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.minuteCheck() } }
     }
 
     override var preferredFocusEnvironments: [UIFocusEnvironment] { ui.interactive ? [host.view] : [catcher] }
@@ -303,6 +310,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
 
     private func start(at: Double? = nil) {
         if player.state != .stopped { player.stop() }     // une seule connexion
+        startTimers()
         gen += 1
         seeked = false; retried = false; shownTracks = false; lastTick = -1
         restartAt = at
@@ -914,6 +922,18 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
                 self.ui.message = self.isLive ? "Cette chaîne ne répond pas.\nChoisis une autre chaîne ou une autre source, ou réessaie plus tard (ton abonnement est peut-être utilisé sur un autre appareil)."
                     : "Lecture impossible.\nEssaie une autre version depuis la fiche, ou réessaie plus tard (ton abonnement est peut-être utilisé sur un autre appareil)."
             case .ended where self.isLive:
+                // le serveur a coupé le flux (fréquent en direct) : on se reconnecte tout seul, 3 fois en 2 minutes au plus
+                self.drops = self.drops.filter { Date().timeIntervalSince($0) < 120 }
+                if self.shownTracks, self.drops.count < 3 {      // seulement si l'image était bien là
+                    self.drops.append(Date())
+                    self.ui.loading = true
+                    let g = self.gen
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                        guard let self, self.gen == g, self.saveTimer != nil else { return }   // chaîne changée ou lecteur fermé
+                        self.start()
+                    }
+                    return
+                }
                 self.ui.loading = false; self.ui.message = "La diffusion s'est arrêtée."
             case .ended:
                 self.ui.loading = false

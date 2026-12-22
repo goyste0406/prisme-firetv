@@ -94,7 +94,8 @@ enum JSONStream {
         // nombre, true, false, null : jusqu'à la virgule ou la fin du tableau
         var j = start
         while j < n, b[j] != UInt8(ascii: ","), b[j] != UInt8(ascii: "]"), b[j] != UInt8(ascii: "}") { j += 1 }
-        return j < n ? j - 1 : nil
+        // rien à lire (« } » ou « ] » de trop, valeur absente) : liste abîmée. Sans ce contrôle, la lecture restait sur place
+        return j < n && j > start ? j - 1 : nil
     }
 }
 

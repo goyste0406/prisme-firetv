@@ -62,7 +62,11 @@ struct MainTabView: View {
             .onChange(of: profiles.version) { _, _ in TopShelfPublisher.schedule() }
             .onChange(of: profiles.current) { _, _ in TopShelfPublisher.schedule() }
             .onChange(of: store.catalogVersion) { _, _ in TopShelfPublisher.schedule(after: 20) }
-            .onChange(of: phase) { _, p in if p == .background { TopShelfPublisher.schedule(after: 0) } }
+            .onChange(of: phase) { _, p in
+                if p == .background { TopShelfPublisher.schedule(after: 0) }
+                // retour dans prisme : catalogue, guide et fiches repris s'ils ont vieilli pendant la veille
+                if p == .active { store.refreshIfStale(); FicheService.shared.retryAfterError() }
+            }
             .overlay { if shelfPreview { ShelfPreviewScreen(close: { shelfPreview = false }) } }
             // 253 : actions d'une affiche (⏯) : J'aime, Je n'aime pas, Ma liste…
             .overlay { TileActionsHost() }

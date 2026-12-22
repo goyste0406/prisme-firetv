@@ -78,7 +78,9 @@ final class ProviderStore: ObservableObject {
     /// résultat de la migration du mot de passe vers le trousseau (simulateur de test : écrit dans donnees.txt)
     private(set) var keychainNote = ""
 
-    private var tried = Set<String>()
+    /// dernière tentative automatique de chaque fournisseur (pas plus d'une par heure, pour ne pas insister sur un serveur en panne)
+    private var tried: [String: Date] = [:]
+    private static func recent(_ d: Date?) -> Bool { d.map { Date().timeIntervalSince($0) < 3600 } ?? false }
     private var pending: [String] = []
     private func next() { if !pending.isEmpty { refresh(pending.removeFirst()) } else { refreshIfStale() } }
 
@@ -271,18 +273,20 @@ final class ProviderStore: ObservableObject {
         return e.localizedDescription
     }
 
-    /// Au lancement : actualise les fournisseurs dont le catalogue a plus de 24 h (ou jamais importé).
+    /// Au lancement et au retour dans l'appli (l'Apple TV la garde souvent ouverte plusieurs jours sans la relancer) :
+    /// actualise les fournisseurs dont le catalogue a plus de 24 h (ou jamais importé). Jamais pendant une lecture.
     func refreshIfStale() {
-        for p in active where !tried.contains(p.id) && (p.lastImport == nil || Date().timeIntervalSince(p.lastImport!) > 86400) {
-            tried.insert(p.id); refresh(p.id); break
+        guard !PlaybackActivity.playing else { return }
+        for p in active where !Self.recent(tried[p.id]) && (p.lastImport == nil || Date().timeIntervalSince(p.lastImport!) > 86400) {
+            tried[p.id] = Date(); refresh(p.id); break
         }
         // Réglages › Guide TV : guide retéléchargé au démarrage s'il a plus de 12 h (le catalogue, lui, suit sa règle des 24 h)
-        if AppPrefs.epgAuto, importing == nil, !guideTried, Date().timeIntervalSince(guideLast) > 12 * 3600 { guideTried = true; refreshGuide() }
+        if AppPrefs.epgAuto, importing == nil, !Self.recent(guideTried), Date().timeIntervalSince(guideLast) > 12 * 3600 { guideTried = Date(); refreshGuide() }
     }
 
     // MARK: guide seul (1.7.1)
     @Published var guideBusy = false
-    private var guideTried = false
+    private var guideTried: Date?
     var guideLast: Date { UserDefaults.standard.object(forKey: "prisme.guide.last") as? Date ?? (active.compactMap(\.lastImport).max() ?? .distantPast) }
 
     /// Retélécharge le guide des fournisseurs actifs, l'un après l'autre (le catalogue n'est pas touché).
@@ -296,7 +300,8 @@ final class ProviderStore: ObservableObject {
             await MainActor.run {
                 let s = ProviderStore.shared
                 for (id, n) in counts { if let i = s.providers.firstIndex(where: { $0.id == id }) { s.providers[i].counts["epg"] = n } }
-                UserDefaults.standard.set(Date(), forKey: "prisme.guide.last")
+                // aucun guide reçu : la date ne change pas (sinon un guide en panne passait pour « à jour »)
+                if !counts.isEmpty { UserDefaults.standard.set(Date(), forKey: "prisme.guide.last") }
                 s.guideBusy = false; s.catalogVersion += 1
                 PerfLog.ev("Guide seul : \(counts)")
             }

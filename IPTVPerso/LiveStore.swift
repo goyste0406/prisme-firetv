@@ -320,8 +320,6 @@ final class LivePrefs: ObservableObject {
 
 extension Provider {
     func liveURL(_ ch: Channel) -> URL? {
-        let u = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
-        let p = password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? password
-        return URL(string: "\(account.baseURL)/live/\(u)/\(p)/\(ch.sid).ts")
+        URL(string: "\(account.baseURL)/live/\(username.xtreamPath)/\(password.xtreamPath)/\(ch.sid).ts")
     }
 }

@@ -12,21 +12,35 @@ final class Database: @unchecked Sendable {
     let queue = DispatchQueue(label: "prisme.db", qos: .userInitiated)
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    private init() {
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let url = dir.appendingPathComponent("prisme.sqlite")
-        if sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) != SQLITE_OK {
+    private convenience init() {
+        self.init(url: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("prisme.sqlite"))
+    }
+
+    /// (adresse du fichier donnée par les tests ; l'appli utilise toujours `shared`)
+    init(url: URL) {
+        func open() -> Int32 {
+            let rc = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil)
+            // SQLite n'ouvre vraiment le fichier qu'à la première lecture : c'est elle qui révèle un fichier abîmé
+            return rc != SQLITE_OK ? rc : sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nil, nil, nil)
+        }
+        let rc = open()
+        if rc == SQLITE_CORRUPT || rc == SQLITE_NOTADB || rc == SQLITE_CANTOPEN {
             // base abîmée : on repart d'une base vide (le catalogue se réimporte depuis les fournisseurs)
             sqlite3_close(db); db = nil
-            try? FileManager.default.removeItem(at: url)
-            sqlite3_open(url.path, &db)
+            for s in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + s) }
+            _ = open()
         }
         exec("PRAGMA journal_mode=WAL")
         exec("PRAGMA synchronous=NORMAL")
         exec("PRAGMA temp_store=MEMORY")
         exec("PRAGMA cache_size=-8000") // 8 Mo de cache, pas plus
         migrate()
+        // table d'attente du guide TV (recréée vide à chaque lancement : rien n'y reste d'une lecture interrompue)
+        exec("DROP TABLE IF EXISTS epg_stage")
+        exec("CREATE TABLE epg_stage(tok TEXT, ch TEXT, start INTEGER, stop INTEGER, title TEXT, descr TEXT, cat TEXT, img TEXT)")
     }
+
+    deinit { sqlite3_close(db) }
 
     // MARK: Schéma
 
@@ -151,10 +165,10 @@ final class Database: @unchecked Sendable {
         return out
     }
 
-    /// Exécute une requête et appelle `row` pour chaque ligne.
     /// nombre de requêtes lancées (mesures du simulateur de test)
     nonisolated(unsafe) static var queryCount = 0
 
+    /// Exécute une requête et appelle `row` pour chaque ligne.
     func query(_ sql: String, _ args: [Any?] = [], row: (Statement) -> Void) {
         Database.queryCount += 1
         var st: OpaquePointer?
@@ -166,42 +180,60 @@ final class Database: @unchecked Sendable {
     }
 
     /// Insère beaucoup de lignes d'un coup (une seule transaction, une seule requête préparée).
-    func insertMany(_ sql: String, _ rows: [[Any?]]) {
-        guard !rows.isEmpty else { return }
-        var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { return }
-        defer { sqlite3_finalize(st) }
+    /// Stockage plein ou erreur de disque : tout est annulé et `false` est renvoyé (rien n'est à moitié écrit).
+    /// Une transaction déjà ouverte par l'appelant est terminée ici, avec le même résultat.
+    @discardableResult
+    func insertMany(_ sql: String, _ rows: [[Any?]]) -> Bool {
+        guard !rows.isEmpty else { return true }
         exec("BEGIN")
+        let ok = insertRows(sql, rows)
+        return finish(ok)
+    }
+
+    private func insertRows(_ sql: String, _ rows: [[Any?]]) -> Bool {
+        var st: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { return false }
+        defer { sqlite3_finalize(st) }
         for r in rows {
             bind(st, r)
-            sqlite3_step(st)
+            let rc = sqlite3_step(st)
             sqlite3_reset(st)
             sqlite3_clear_bindings(st)
+            // une ligne refusée (doublon) n'arrête pas les autres ; un vrai problème d'écriture, si
+            if rc != SQLITE_DONE, rc != SQLITE_ROW, rc != SQLITE_CONSTRAINT { return false }
         }
-        exec("COMMIT")
+        return true
+    }
+
+    /// COMMIT si tout s'est bien passé, sinon ROLLBACK (l'ancien contenu revient).
+    private func finish(_ ok: Bool) -> Bool {
+        if ok, exec("COMMIT") { return true }
+        exec("ROLLBACK")
+        return false
+    }
+
+    /// Plusieurs écritures ensemble : toutes, ou aucune si l'une d'elles échoue (`work` renvoie false).
+    @discardableResult
+    func transaction(_ work: (Database) -> Bool) -> Bool {
+        guard exec("BEGIN IMMEDIATE") else { return false }
+        return finish(work(self))
     }
 
     /// Remplace toutes les lignes d'un fournisseur dans une table, en une seule transaction :
     /// si l'appli s'arrête au milieu, l'ancien contenu reste intact.
-    func replaceProvider(table: String, pid: String, sql: String, rows: [[Any?]]) {
-        exec("BEGIN IMMEDIATE")
-        run("DELETE FROM \(table) WHERE pid=?", [pid])
-        if !rows.isEmpty {
-            var st: OpaquePointer?
-            if sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st {
-                for r in rows { bind(st, r); sqlite3_step(st); sqlite3_reset(st); sqlite3_clear_bindings(st) }
-                sqlite3_finalize(st)
-            }
-        }
-        exec("COMMIT")
+    @discardableResult
+    func replaceProvider(table: String, pid: String, sql: String, rows: [[Any?]]) -> Bool {
+        transaction { db in db.run("DELETE FROM \(table) WHERE pid=?", [pid]) && (rows.isEmpty || db.insertRows(sql, rows)) }
     }
 
-    func run(_ sql: String, _ args: [Any?] = []) {
+    @discardableResult
+    func run(_ sql: String, _ args: [Any?] = []) -> Bool {
         var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { return }
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { return false }
         defer { sqlite3_finalize(st) }
         bind(st, args)
-        sqlite3_step(st)
+        let rc = sqlite3_step(st)
+        return rc == SQLITE_DONE || rc == SQLITE_ROW
     }
 
     private func bind(_ st: OpaquePointer, _ args: [Any?]) {
@@ -231,10 +263,13 @@ final class Database: @unchecked Sendable {
         func double(_ i: Int32) -> Double { sqlite3_column_double(st, i) }
     }
 
-    /// Exécute un bloc sur la file de la base, sans bloquer l'écran.
-    /// Même chose sans attendre (lecture d'une liste au fil de l'eau, déjà hors de l'écran). Jamais depuis la file de la base.
+    /// Exécute un bloc sur la file de la base en l'attendant sur place (lecture d'une liste au fil de l'eau, déjà hors
+    /// de l'écran). Jamais depuis la file de la base.
+    @discardableResult
     func sync<T>(_ work: (Database) -> T) -> T { queue.sync { work(self) } }
 
+    /// Exécute un bloc sur la file de la base, sans bloquer l'écran.
+    @discardableResult
     func read<T>(_ work: @escaping (Database) -> T) async -> T {
         await withCheckedContinuation { cont in
             queue.async { cont.resume(returning: work(self)) }

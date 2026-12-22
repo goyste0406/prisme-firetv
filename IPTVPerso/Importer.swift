@@ -135,16 +135,9 @@ struct CatalogImporter {
 
         // ---- guide des programmes (XMLTV), lu au fil de l'eau : jamais tout en mémoire
         progress(0.62, "Guide des programmes…")
-        if !epgIDs.isEmpty, let url = xmltvURL() {
-            do {
-                let (file, _) = try await URLSession.shared.download(from: url)
-                progress(0.80, "Guide des programmes : lecture…")
-                let n = await db.read { db in EPGParser(file: file, keep: epgIDs, db: db).run() }
-                res.counts["epg"] = n
-                try? FileManager.default.removeItem(at: file)
-            } catch {
-                res.counts["epg"] = 0 // pas de guide chez ce fournisseur : le reste fonctionne
-            }
+        if !epgIDs.isEmpty {
+            // pas de guide chez ce fournisseur : le reste fonctionne
+            res.counts["epg"] = await loadGuide(epgIDs) { progress(0.80, "Guide des programmes : lecture…") } ?? 0
         }
         // ménage : programmes de plus de 3 jours
         await db.read { db in db.run("DELETE FROM epg WHERE stop<?", [Int(Date().timeIntervalSince1970) - 3 * 86400]) }
@@ -183,15 +176,20 @@ struct CatalogImporter {
         PerfLog.mem("import \(what) : fichier reçu (\(size / 1_048_576) Mo)")
 
         let db = Database.shared
+        /// l'Apple TV n'a pas pu enregistrer la liste (stockage plein) : l'ancienne reste en place
+        func writeFailed(_ before: Int) -> Int {
+            res.warning = "Liste des \(what) impossible à enregistrer (stockage de l'Apple TV plein ?)" + (before > 0 ? " : l'ancienne est gardée." : ".")
+            return before
+        }
         let stage = table + "_stage"
         db.sync { db in db.run("DELETE FROM \(stage) WHERE pid=?", [pid]) }
         var batch: [[Any?]] = []; batch.reserveCapacity(2000)
-        var kept = 0, cols = 0, lastTick = Date()
+        var kept = 0, cols = 0, lastTick = Date(), stored = true
         func flush() {
             guard !batch.isEmpty else { return }
             let sql = "INSERT INTO \(stage) VALUES(" + Array(repeating: "?", count: cols).joined(separator: ",") + ")"
             let b = batch
-            db.sync { db in db.insertMany(sql, b) }
+            if stored { stored = db.sync { db in db.insertMany(sql, b) } }
             batch.removeAll(keepingCapacity: true)
         }
         let outcome = JSONStream.forEachObject(file: file) { o in
@@ -223,8 +221,12 @@ struct CatalogImporter {
         case .truncated, .notList: received = -1
         }
         let before = await db.read { db in db.intValue("SELECT COUNT(*) FROM \(table) WHERE pid=?", [pid]) ?? 0 }
+        if !stored {
+            db.sync { db in _ = db.run("DELETE FROM \(stage) WHERE pid=?", [pid]) }
+            return writeFailed(before)
+        }
         if received <= 0 && before > 0 {
-            db.sync { db in db.run("DELETE FROM \(stage) WHERE pid=?", [pid]) }
+            db.sync { db in _ = db.run("DELETE FROM \(stage) WHERE pid=?", [pid]) }
             res.warning = received < 0 ? "Liste des \(what) reçue incomplète : l'ancienne est gardée." : "Liste des \(what) reçue vide : l'ancienne est gardée."
             return before
         }
@@ -234,13 +236,15 @@ struct CatalogImporter {
         }
         progress(p1 - 0.01, "\(what.prefix(1).uppercased() + what.dropFirst()) : enregistrement…")
         // remplacement d'un coup : l'ancienne liste et la nouvelle dans la même transaction
-        await db.read { db in
-            db.exec("BEGIN IMMEDIATE")
-            db.run("DELETE FROM \(table) WHERE pid=?", [pid])
-            db.run("INSERT OR REPLACE INTO \(table) SELECT * FROM \(stage) WHERE pid=?", [pid])
+        let saved = await db.read { db -> Bool in
+            let ok = db.transaction { db in
+                db.run("DELETE FROM \(table) WHERE pid=?", [pid])
+                    && db.run("INSERT OR REPLACE INTO \(table) SELECT * FROM \(stage) WHERE pid=?", [pid])
+            }
             db.run("DELETE FROM \(stage) WHERE pid=?", [pid])
-            db.exec("COMMIT")
+            return ok
         }
+        if !saved { return writeFailed(before) }
         PerfLog.mem("import \(what) : enregistrés")
         return kept
     }
@@ -258,13 +262,20 @@ struct CatalogImporter {
         let pid = provider.id, db = Database.shared
         var ids = Set<String>()
         await db.read { db in db.query("SELECT DISTINCT epg FROM live WHERE pid=? AND epg<>''", [pid]) { r in ids.insert(r.str(0)) } }
-        guard !ids.isEmpty, let url = xmltvURL() else { return nil }
-        guard let (file, _) = try? await URLSession.shared.download(from: url) else { return nil }
-        defer { try? FileManager.default.removeItem(at: file) }
-        let keep = ids
-        let n = await db.read { db in EPGParser(file: file, keep: keep, db: db).run() }
+        guard !ids.isEmpty, let n = await loadGuide(ids) else { return nil }
         await db.read { db in db.run("DELETE FROM epg WHERE stop<?", [Int(Date().timeIntervalSince1970) - 3 * 86400]) }
         return n
+    }
+
+    /// Télécharge et lit le guide pour ces chaînes. nil : guide injoignable, refusé par le serveur ou sans programme
+    /// (l'ancien guide est alors gardé).
+    private func loadGuide(_ keep: Set<String>, downloaded: () -> Void = {}) async -> Int? {
+        guard let url = xmltvURL(), let (file, resp) = try? await URLSession.shared.download(from: url) else { return nil }
+        defer { try? FileManager.default.removeItem(at: file) }
+        if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { return nil }
+        downloaded()
+        let n = EPGParser(file: file, keep: keep, db: Database.shared).run()
+        return n > 0 ? n : nil
     }
 
     private func xmltvURL() -> URL? {
@@ -311,6 +322,8 @@ struct CatalogImporter {
 
 /// Lecture du guide XMLTV au fil de l'eau (SAX) : seules les chaînes du fournisseur et
 /// les programmes de « il y a 2 jours » à « dans 2 jours » sont gardés.
+/// La lecture se fait HORS de la file de la base (elle dure longtemps avec un gros guide, et toutes les pages
+/// attendaient) : les programmes vont par lots dans une table d'attente, puis remplacent les anciens d'un coup.
 final class EPGParser: NSObject, XMLParserDelegate {
     private let file: URL
     private let keep: Set<String>
@@ -320,7 +333,9 @@ final class EPGParser: NSObject, XMLParserDelegate {
     private var title = "", descr = "", text = "", cat = "", img = ""
     private var inTitle = false, inDesc = false, inCat = false, catFr = false, curFr = false, inImg = false, imgPoster = false
     private var count = 0
-    private var cleared = false
+    private var ok = true
+    /// propre à cette lecture (deux guides peuvent être lus en même temps)
+    private let tok = UUID().uuidString
     /// Réglages › Guide TV : décalage horaire (quand le guide du fournisseur n'est pas à la bonne heure)
     private let shift = AppPrefs.epgShift * 3600
     private let from = Int(Date().timeIntervalSince1970) - 2 * 86400
@@ -328,46 +343,55 @@ final class EPGParser: NSObject, XMLParserDelegate {
 
     init(file: URL, keep: Set<String>, db: Database) { self.file = file; self.keep = keep; self.db = db }
 
+    /// Nombre de programmes enregistrés. Jamais depuis la file de la base.
     func run() -> Int {
         guard let stream = InputStream(url: file) else { return 0 }
         let p = XMLParser(stream: stream)
         p.delegate = self
         p.parse()
         flush()
-        return count
+        let tok = self.tok, ok = self.ok
+        let saved = db.sync { db -> Bool in
+            // seules les chaînes présentes dans le guide reçu sont remplacées : un guide vide, illisible ou coupé
+            // en route n'efface pas ce qu'on avait déjà
+            let done = ok && db.transaction { db in
+                db.run("DELETE FROM epg WHERE ch IN (SELECT DISTINCT ch FROM epg_stage WHERE tok=?)", [tok])
+                    && db.run("INSERT INTO epg(ch,start,stop,title,descr,cat,img) SELECT ch,start,stop,title,descr,cat,img FROM epg_stage WHERE tok=?", [tok])
+            }
+            db.run("DELETE FROM epg_stage WHERE tok=?", [tok])
+            return done
+        }
+        return saved ? count : 0
     }
 
     private func flush() {
-        if !cleared {
-            // les anciens programmes de ces chaînes sont remplacés par les nouveaux
-            let ids = Array(keep)
-            db.exec("BEGIN")
-            for chunk in stride(from: 0, to: ids.count, by: 500) {
-                let part = ids[chunk..<min(ids.count, chunk + 500)]
-                db.run("DELETE FROM epg WHERE ch IN (" + part.map { _ in "?" }.joined(separator: ",") + ")", Array(part))
-            }
-            db.exec("COMMIT")
-            cleared = true
-        }
-        db.insertMany("INSERT INTO epg(ch,start,stop,title,descr,cat,img) VALUES(?,?,?,?,?,?,?)", rows)
+        guard !rows.isEmpty else { return }
+        let b = rows
+        if ok { ok = db.sync { db in db.insertMany("INSERT INTO epg_stage(tok,ch,start,stop,title,descr,cat,img) VALUES(?,?,?,?,?,?,?,?)", b) } }
         rows.removeAll(keepingCapacity: true)
     }
 
+    /// « 20261112210000 +0100 » → secondes Unix (0 si illisible). Calcul direct, sans Calendar : appelé deux fois par
+    /// programme, donc des centaines de milliers de fois par guide.
     static func time(_ s: String) -> Int {
-        // « 20261112210000 +0100 »
-        let d = s.prefix(14).compactMap { $0.wholeNumberValue }
-        guard d.count == 14 else { return 0 }
-        func n(_ a: Int, _ b: Int) -> Int { d[a..<b].reduce(0) { $0 * 10 + $1 } }
-        var c = DateComponents()
-        c.year = n(0, 4); c.month = n(4, 6); c.day = n(6, 8); c.hour = n(8, 10); c.minute = n(10, 12); c.second = n(12, 14)
-        var off = 0
-        let parts = s.split(separator: " ")
-        if parts.count > 1, let z = parts.last, z.count == 5, let h = Int(z.dropFirst().prefix(2)), let m = Int(z.suffix(2)) {
-            off = (h * 3600 + m * 60) * (z.first == "-" ? -1 : 1)
+        let u = Array(s.utf8)
+        func n(_ a: Int, _ len: Int) -> Int? {
+            guard a + len <= u.count else { return nil }
+            var v = 0
+            for i in a..<(a + len) { guard u[i] >= 48, u[i] <= 57 else { return nil }; v = v * 10 + Int(u[i] - 48) }
+            return v
         }
-        c.timeZone = TimeZone(secondsFromGMT: 0)
-        guard let date = Calendar(identifier: .gregorian).date(from: c) else { return 0 }
-        return Int(date.timeIntervalSince1970) - off
+        guard let y0 = n(0, 4), let mo = n(4, 2), let d = n(6, 2), let h = n(8, 2), let mi = n(10, 2), let se = n(12, 2),
+              (1...12).contains(mo), (1...31).contains(d) else { return 0 }
+        var off = 0, i = 14
+        while i < u.count, u[i] == 32 { i += 1 }
+        if i < u.count, u[i] == 43 || u[i] == 45, let zh = n(i + 1, 2), let zm = n(i + 3, 2) { off = (zh * 3600 + zm * 60) * (u[i] == 45 ? -1 : 1) }
+        // nombre de jours depuis le 1er janvier 1970 (calendrier grégorien, année commençant en mars)
+        let y = mo <= 2 ? y0 - 1 : y0
+        let era = y / 400, yoe = y - era * 400
+        let doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1
+        let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+        return days * 86400 + h * 3600 + mi * 60 + se - off
     }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String] = [:]) {
@@ -403,7 +427,7 @@ final class EPGParser: NSObject, XMLParserDelegate {
             if inImg { let u = text.trimmingCharacters(in: .whitespacesAndNewlines); if img.isEmpty, imgPoster, u.hasPrefix("http") { img = u }; inImg = false }
         case "programme":
             if let c = cur {
-                rows.append([c.ch, c.start, c.stop, title, descr, cat.isEmpty ? nil : cat, img.isEmpty ? nil : img]); count += 1
+                rows.append([tok, c.ch, c.start, c.stop, title, descr, cat.isEmpty ? nil : cat, img.isEmpty ? nil : img]); count += 1
                 if rows.count >= 5000 { flush() }
             }
             cur = nil

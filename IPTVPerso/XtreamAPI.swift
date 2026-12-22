@@ -61,84 +61,6 @@ struct AuthResponse: Decodable {
     let user_info: UserInfo?
 }
 
-struct XCategory: Decodable, Identifiable {
-    let category_id: FlexString
-    let category_name: String?
-    var id: String { category_id.value }
-    var name: String { category_name ?? "Sans nom" }
-}
-
-struct LiveStream: Decodable, Identifiable {
-    let stream_id: FlexString
-    let name: String?
-    let stream_icon: String?
-    var id: String { stream_id.value }
-    var displayName: String { name ?? "Chaîne \(id)" }
-}
-
-struct VodStream: Decodable, Identifiable {
-    let stream_id: FlexString
-    let name: String?
-    let stream_icon: String?
-    let container_extension: String?
-    let rating: FlexString?
-    var id: String { stream_id.value }
-    var displayName: String { name ?? "Film \(id)" }
-}
-
-struct SeriesItem: Decodable, Identifiable {
-    let series_id: FlexString
-    let name: String?
-    let cover: String?
-    let plot: String?
-    var id: String { series_id.value }
-    var displayName: String { name ?? "Série \(id)" }
-}
-
-struct Episode: Decodable, Identifiable {
-    let id: String
-    let title: String?
-    let container_extension: String?
-    let episode_num: String?
-    let image: String?
-
-    private enum CodingKeys: String, CodingKey { case id, title, container_extension, episode_num, info }
-    private struct Info: Decodable { let movie_image: String? }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(FlexString.self, forKey: .id).value
-        title = try? c.decodeIfPresent(String.self, forKey: .title)
-        container_extension = try? c.decodeIfPresent(String.self, forKey: .container_extension)
-        episode_num = (try? c.decodeIfPresent(FlexString.self, forKey: .episode_num))?.value
-        // "info" est parfois un tableau vide : on l'ignore dans ce cas
-        image = (try? c.decodeIfPresent(Info.self, forKey: .info))?.movie_image
-    }
-}
-
-struct SeasonGroup: Identifiable {
-    let id: String
-    let episodes: [Episode]
-}
-
-struct SeriesInfo: Decodable {
-    let seasons: [SeasonGroup]
-
-    private enum CodingKeys: String, CodingKey { case episodes }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        if let dict = try? c.decode([String: [Episode]].self, forKey: .episodes) {
-            seasons = dict.map { SeasonGroup(id: $0.key, episodes: $0.value) }
-                .sorted { (Int($0.id) ?? 0) < (Int($1.id) ?? 0) }
-        } else if let arr = try? c.decode([[Episode]].self, forKey: .episodes) {
-            seasons = arr.enumerated().map { SeasonGroup(id: String($0.offset + 1), episodes: $0.element) }
-        } else {
-            seasons = []
-        }
-    }
-}
-
 // MARK: - API Xtream
 
 struct XtreamAPI {
@@ -175,38 +97,10 @@ struct XtreamAPI {
         catch is DecodingError { throw XtreamError.authFailed }
         guard response.user_info?.auth?.value == "1" else { throw XtreamError.authFailed }
     }
+}
 
-    private func categoryParam(_ id: String?) -> [String: String] {
-        id.map { ["category_id": $0] } ?? [:]
-    }
-
-    func liveCategories() async throws -> [XCategory] { try await get([XCategory].self, "get_live_categories") }
-    func liveStreams(categoryID: String?) async throws -> [LiveStream] {
-        try await get([LiveStream].self, "get_live_streams", categoryParam(categoryID))
-    }
-
-    func vodCategories() async throws -> [XCategory] { try await get([XCategory].self, "get_vod_categories") }
-    func vodStreams(categoryID: String?) async throws -> [VodStream] {
-        try await get([VodStream].self, "get_vod_streams", categoryParam(categoryID))
-    }
-
-    func seriesCategories() async throws -> [XCategory] { try await get([XCategory].self, "get_series_categories") }
-    func series(categoryID: String?) async throws -> [SeriesItem] {
-        try await get([SeriesItem].self, "get_series", categoryParam(categoryID))
-    }
-    func seriesInfo(id: String) async throws -> SeriesInfo {
-        try await get(SeriesInfo.self, "get_series_info", ["series_id": id])
-    }
-
-    // MARK: URLs de lecture
-
-    private func streamURL(_ kind: String, _ id: String, _ ext: String) -> URL? {
-        let u = account.username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? account.username
-        let p = account.password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? account.password
-        return URL(string: "\(account.baseURL)/\(kind)/\(u)/\(p)/\(id).\(ext)")
-    }
-
-    func liveURL(_ s: LiveStream, format: String) -> URL? { streamURL("live", s.id, format) }
-    func movieURL(_ m: VodStream) -> URL? { streamURL("movie", m.id, m.container_extension ?? "mp4") }
-    func episodeURL(_ e: Episode) -> URL? { streamURL("series", e.id, e.container_extension ?? "mp4") }
+extension String {
+    /// Identifiant ou mot de passe placé dans une adresse de lecture (…/live/identifiant/motdepasse/123.ts) :
+    /// un « / » y est codé aussi, sinon le serveur le lit comme un dossier et refuse la lecture.
+    var xtreamPath: String { addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? self }
 }

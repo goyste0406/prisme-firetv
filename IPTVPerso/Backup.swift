@@ -18,7 +18,7 @@ enum Backup {
     private static let skip: Set<String> = ["prisme.tab", "prisme.xfr.last", "prisme.guide.last"]
     /// réglages de test (arguments de lancement du simulateur) : jamais sauvegardés ni restaurés
     private static func kept(_ k: String) -> Bool { k.hasPrefix("prisme.") && !k.hasPrefix("prisme.debug.") && !skip.contains(k) }
-    private static var undoURL: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("prisme-avant-restauration.json") }
+    private static let undoFile = AppFile(name: "prisme-avant-restauration.json", first: .documentDirectory)
 
     /// Données de PRISME sous forme de fichier JSON (lisible, une sauvegarde par fichier).
     @MainActor static func export() -> Data {
@@ -46,21 +46,69 @@ enum Backup {
     @MainActor static func restore(_ s: Summary) -> Bool {
         guard let o = try? JSONSerialization.jsonObject(with: s.raw) as? [String: Any], let b64 = o["data"] as? String, let plist = Data(base64Encoded: b64),
               let keys = try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any] else { return false }
-        try? export().write(to: undoURL, options: .atomic)
+        undoFile.write(export())
         let ud = UserDefaults.standard
         for k in ud.dictionaryRepresentation().keys where kept(k) { ud.removeObject(forKey: k) }
         for (k, v) in keys where kept(k) { ud.set(v, forKey: k) }
-        for (id, p) in (o["pw"] as? [String: String]) ?? [:] where !p.isEmpty { _ = Keychain.set(p, for: id) }
+        var refused: [String: String] = [:]
+        for (id, p) in (o["pw"] as? [String: String]) ?? [:] where !p.isEmpty && !Keychain.set(p, for: id) { refused[id] = p }
+        // trousseau indisponible : le mot de passe reste dans la liste des fournisseurs (rangé dans le trousseau au
+        // prochain lancement), au lieu d'être perdu
+        if !refused.isEmpty, let d = ud.data(forKey: "prisme.providers"), var list = try? JSONDecoder().decode([Provider].self, from: d) {
+            for i in list.indices { if let p = refused[list[i].id] { list[i].password = p; list[i].pwKeychain = nil } }
+            if let d2 = try? JSONEncoder().encode(list) { ud.set(d2, forKey: "prisme.providers") }
+        }
         ud.synchronize()
         return true
     }
 
-    static var canUndo: Bool { FileManager.default.fileExists(atPath: undoURL.path) }
+    static var canUndo: Bool { undoFile.exists }
     @MainActor static func undo() -> Bool {
-        guard let d = try? Data(contentsOf: undoURL), let s = read(d) else { return false }
+        guard let d = undoFile.read(), let s = read(d) else { return false }
         let ok = restore(s)
-        try? FileManager.default.removeItem(at: undoURL)
+        undoFile.remove()
         return ok
+    }
+}
+
+/// Petit fichier de l'appli. L'Apple TV (contrairement au simulateur) peut refuser l'écriture hors du dossier des
+/// caches : le dossier voulu est essayé d'abord, puis celui des caches.
+struct AppFile {
+    let name: String
+    let first: FileManager.SearchPathDirectory
+    private var places: [URL] {
+        [first, .cachesDirectory].compactMap { FileManager.default.urls(for: $0, in: .userDomainMask).first?.appendingPathComponent(name) }
+    }
+    var exists: Bool { places.contains { FileManager.default.fileExists(atPath: $0.path) } }
+    func read() -> Data? { places.lazy.compactMap { try? Data(contentsOf: $0) }.first }
+    @discardableResult func write(_ d: Data) -> Bool {
+        for u in places {
+            try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if (try? d.write(to: u, options: .atomic)) != nil { return true }
+        }
+        return false
+    }
+    func remove() { for u in places { try? FileManager.default.removeItem(at: u) } }
+}
+
+/// Lecture des requêtes des petites pages servies sur le Wi-Fi (sauvegarde, ajout d'un fournisseur). N'importe quel
+/// appareil de la maison peut y envoyer n'importe quoi : une requête mal formée est refusée, jamais fatale.
+enum SmallHTTP {
+    enum Parsed { case ok(method: String, path: String, body: Data), more, bad }
+
+    static func parse(_ d: Data, maxBody: Int) -> Parsed {
+        guard let end = d.range(of: Data("\r\n\r\n".utf8)) else { return d.count > 64_000 ? .bad : .more }
+        let lines = String(decoding: d[d.startIndex..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let parts = lines[0].split(separator: " ").map(String.init)
+        guard parts.count >= 2 else { return .bad }
+        var len = 0
+        if let l = lines.dropFirst().first(where: { $0.lowercased().hasPrefix("content-length:") }) {
+            guard let n = Int(l.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)), n >= 0, n <= maxBody else { return .bad }
+            len = n
+        }
+        let body = d[end.upperBound...]
+        guard body.count >= len else { return .more }
+        return .ok(method: parts[0], path: parts[1], body: Data(body.prefix(len)))
     }
 }
 
@@ -115,25 +163,12 @@ final class BackupLink: ObservableObject {
             guard let self else { return }
             var buf = buffer
             if let data { buf.append(data) }
-            if let req = BackupLink.request(buf) {
-                Task { @MainActor in self.respond(c, req) }
-            } else if done || err != nil || buf.count > 30_000_000 {
-                c.cancel()
-            } else {
-                self.receive(c, buffer: buf)
+            switch SmallHTTP.parse(buf, maxBody: 30_000_000) {
+            case .ok(let method, let path, let body): Task { @MainActor in self.respond(c, (method, path, body)) }
+            case .more where !done && err == nil: self.receive(c, buffer: buf)
+            default: c.cancel()
             }
         }
-    }
-
-    nonisolated private static func request(_ d: Data) -> (String, String, Data)? {
-        guard let end = d.range(of: Data("\r\n\r\n".utf8)), let head = String(data: d[..<end.lowerBound], encoding: .utf8) else { return nil }
-        let body = d[end.upperBound...]
-        let lines = head.split(separator: "\r\n")
-        let parts = (lines.first.map(String.init) ?? "").split(separator: " ").map(String.init)
-        guard parts.count >= 2 else { return nil }
-        let len = lines.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
-        guard body.count >= len else { return nil }
-        return (parts[0], parts[1], Data(body.prefix(len)))
     }
 
     private func respond(_ c: NWConnection, _ r: (String, String, Data)) {

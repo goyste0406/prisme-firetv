@@ -150,6 +150,7 @@ actor XmltvFr {
         guard Gunzip.file(gz, to: xml) else { PerfLog.ev("xmltvfr : fichier illisible"); return }
         let parser = XfrParser(file: xml)
         let (chans, progs) = parser.run()
+        guard !chans.isEmpty, !progs.isEmpty else { PerfLog.ev("xmltvfr : guide reçu vide, l'ancien est gardé"); return }
         await Database.shared.read { db in
             db.exec("BEGIN IMMEDIATE")
             db.run("DELETE FROM xfr"); db.run("DELETE FROM xfrch")
@@ -290,8 +291,9 @@ actor TmdbProgram {
         let tv = TitleTools.fold(p.cat).range(of: #"serie|feuilleton|sitcom|series"#, options: .regularExpression) != nil
         let api = TmdbAPI(key: key)
         var url = ""
-        if let d = await api.get(tv ? "/search/tv" : "/search/movie", [("query", title), ("language", "fr-FR")]),
-           let L = d["results"] as? [[String: Any]] {
+        let reply = await api.reply(tv ? "/search/tv" : "/search/movie", [("query", title), ("language", "fr-FR")])
+        if case .failed = reply { return nil }   // pas de réponse : ne pas mémoriser « introuvable »
+        if case .ok(let d) = reply, let L = d["results"] as? [[String: Any]] {
             // le meilleur résultat doit avoir presque exactement le même titre, sinon rien (pas de fausse affiche)
             let best = L.prefix(5).map { r -> ([String: Any], Double) in
                 let names = [r["title"], r["name"], r["original_title"], r["original_name"]].compactMap { $0 as? String }

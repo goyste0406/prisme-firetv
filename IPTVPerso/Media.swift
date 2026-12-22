@@ -790,8 +790,8 @@ enum InfoLoader {
 }
 
 extension Provider {
-    private var userEnc: String { username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username }
-    private var passEnc: String { password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? password }
+    private var userEnc: String { username.xtreamPath }
+    private var passEnc: String { password.xtreamPath }
     func movieURL(_ it: MediaItem) -> URL? { URL(string: "\(account.baseURL)/movie/\(userEnc)/\(passEnc)/\(it.sid).\(it.ext.isEmpty ? "mp4" : it.ext)") }
     func episodeURL(_ e: EpisodeInfo) -> URL? { URL(string: "\(account.baseURL)/series/\(userEnc)/\(passEnc)/\(e.id).\(e.ext)") }
 }

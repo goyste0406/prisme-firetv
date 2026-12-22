@@ -422,7 +422,7 @@ struct DataPanel: View {
         PrefInfo(title: "Application", value: "prisme " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?") + ") pour Apple TV")
         PrefInfo(title: "Identifiant", value: Bundle.main.bundleIdentifier ?? "?")
         PrefInfo(title: "Validité de l'installation", value: DeviceInfo.installValidity)
-        PrefInfo(title: "Mises à jour", value: "nouvelle version installée avec Apparition, comme une mise à jour : tes données restent")
+        PrefInfo(title: "Mises à jour", value: "installées par le Raspberry Pi (Apple TV App Manager) ou avec Apparition : tes données restent")
         PrefInfo(title: "Code source", value: "github.com/goyste0406/prisme-firetv (branche appletv)")
         PrefGroup(title: "Appareil")
         PrefInfo(title: DeviceInfo.model, value: "tvOS " + UIDevice.current.systemVersion + " · " + DeviceInfo.ram)

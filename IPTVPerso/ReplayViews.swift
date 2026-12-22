@@ -58,8 +58,8 @@ extension Provider {
     /// Adresse de replay Xtream (timeshift) : durée en minutes, début à l'heure du serveur.
     func replayURL(_ ch: Channel, _ p: Program) -> URL? {
         guard ch.archive > 0 else { return nil }
-        let u = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
-        let pw = password.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? password
+        let u = username.xtreamPath
+        let pw = password.xtreamPath
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = tz.flatMap(TimeZone.init(identifier:)) ?? .current
