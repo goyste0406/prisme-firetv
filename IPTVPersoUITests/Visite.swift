@@ -783,13 +783,23 @@ final class Visite: XCTestCase {
         try? log.write(to: URL(fileURLWithPath: dir).appendingPathComponent("focus.txt"), atomically: true, encoding: .utf8)
     }
 
+    /// Appuie tant que la sélection n'est pas sur `texte`, en laissant à l'écran le temps de répondre.
+    private func jusqua(_ texte: String, _ b: XCUIRemote.Button, max: Int = 6, pause: Double = 2.5) {
+        for _ in 0..<max where !focused().contains(texte) { press(b); Thread.sleep(forTimeInterval: pause) }
+    }
+
     func envoi() {
         relaunch(["-prisme.debug.profiles", "2", "-prisme.debug.setFavs", "1", "-prisme.debug.tab", "settings", "-prisme.debug.settings", "data"], wait: 20)
-        press(.right); press(.down, 2); step("E1-ligne-envoyer"); press(.select)
+        // machine lente : vérifier chaque déplacement, un appui peut se perdre
+        jusqua("Sauvegarde", .left, max: 20, pause: 4)
+        jusqua("Sauvegarde sur", .right); jusqua("Envoyer vers", .down)
+        step("E1-ligne-envoyer"); XCTAssertTrue(focused().contains("Envoyer vers"), "ligne Envoyer non atteinte : " + focused())
+        press(.select); Thread.sleep(forTimeInterval: 5)
+        if !focused().contains("trouvée") { step("E1b-rien-ouvert"); press(.select) }
         // la 2e Apple TV s'installe pendant ce temps : jusqu'à 5 minutes
         for _ in 0..<50 where !focused().contains("1 trouvée") { Thread.sleep(forTimeInterval: 6) }
         step("E2-apple-tv-trouvees"); XCTAssertTrue(focused().contains("1 trouvée"), "aucune Apple TV trouvée : " + focused())
-        press(.down); step("E3-pret"); XCTAssertTrue(focused().contains("prisme ·"), focused()); press(.select)
+        jusqua("prisme ·", .down, max: 3); step("E3-pret"); XCTAssertTrue(focused().contains("prisme ·"), focused()); press(.select)
         Thread.sleep(forTimeInterval: 8); step("E4-envoye")
         Thread.sleep(forTimeInterval: 40); step("E5-fin")
     }
