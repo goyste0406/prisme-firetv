@@ -901,6 +901,7 @@ struct ChannelGrid: View {
                                     HideChannelButton(ch: ch)
                                 }
                         }
+                        GridTail(count: channels.count, columns: columns, width: ChannelCard.size.width, height: ChannelCard.size.height) { gridFocus = channels.count - 1 }
                     }.padding(.vertical, 24).padding(.horizontal, 18).padding(.bottom, 60)
                 }
                 .clipped()

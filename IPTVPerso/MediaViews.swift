@@ -171,6 +171,10 @@ struct MediaHomeView: View {
         .fullScreenCover(item: $trailer) { t in TrailerScreen(trailer: t, title: trailerTitle, playFilm: nil) }
         .fullScreenCover(item: $ytTrailer) { t in TrailerQRScreen(trailer: t, title: trailerTitle, backdrop: "", playFilm: nil) }
         .navigationDestination(item: $openCat) { c in CategoryGridView(kind: kind, cat: c) }
+        // test du simulateur : ouvre la grille du premier genre dont la dernière rangée est incomplète
+        .onChange(of: snap.genres.count) { _, _ in
+            if Debug.arg("prisme.debug.grid") != nil, openColl == nil { openColl = snap.genres.first { $0.count > 7 && $0.count % 7 != 0 } }
+        }
         .navigationDestination(item: $openColl) { c in
             CollectionGridView(kicker: (kind == .film ? "FILMS · " : "SÉRIES · ") + c.kind.uppercased(), title: c.name, why: c.why, loader: c.loader)
         }
@@ -1269,6 +1273,7 @@ struct CategoryGridView: View {
     let kind: MediaKind
     let cat: MediaStore.Cat
     @State private var items: [MediaItem] = []
+    @FocusState private var cell: String?
     @State private var works = WorkSet()
     @State private var offset = 0
     @State private var done = false
@@ -1285,9 +1290,10 @@ struct CategoryGridView: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 120).padding(.top, 80)
             LazyVGrid(columns: cols, spacing: 50) {
                 ForEach(items) { it in
-                    PosterButton(item: it) { open = it }
+                    PosterButton(item: it) { open = it }.focused($cell, equals: it.id)
                         .onAppear { if it.id == items.last?.id { Task { await more() } } }
                 }
+                if done { GridTail(count: items.count, columns: cols.count, width: 220, height: 330) { cell = items.last?.id } }
             }.padding(.horizontal, 100).padding(.vertical, 40)
         }
         .scrollClipDisabled()

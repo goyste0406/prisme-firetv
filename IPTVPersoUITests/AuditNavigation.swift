@@ -84,6 +84,15 @@ extension Visite {
         if part == 1 {
             page("accueil films", ["-prisme.debug.tab", "films"])
             page("accueil series", ["-prisme.debug.tab", "series"])
+            // dernière rangée incomplète d'une grille, atteinte depuis la colonne de droite
+            relaunch(["-prisme.debug.tab", "films", "-prisme.debug.grid", "1"], wait: 24); shot("AU-grille-ouverture")
+            for _ in 0..<4 where !(scan().0.map { $0.f.height > 250 } ?? false) { press(.down); settle() }
+            press(.right, 6); settle()
+            var path: [String] = [scan().0?.short ?? "(rien)"]
+            for _ in 0..<30 { let a = scan().0; press(.down); settle(); settle(); let b = scan().0; path.append(b?.short ?? "(rien)"); if let a, let b, same(a, b) { break } }
+            let (g, all) = scan(); shot("AU-grille-fin")
+            attach("PARCOURS grille", path.joined(separator: "\n    "))
+            if let g { if all.contains(where: { $0.f.minY > g.f.maxY - 14 }) { bad.append("grille : bloqué sur \(g.short), dernière rangée non atteinte") } } else { bad.append("grille : sélection perdue") }
             page("fiche film", ["-prisme.debug.open", "film:demo:1006"], rows: 9)
             page("fiche serie", ["-prisme.debug.open", "series:demo:2001"], rows: 9)
         } else {

@@ -388,7 +388,29 @@ struct WordTile: View {
 
 // MARK: - Une collection en grille (tri : Pertinence · Note · Durée · Récent)
 
+/// Cases vides au bout d'une dernière rangée incomplète. Sur Apple TV, « bas » ne trouve rien sous les colonnes de droite et la
+/// sélection restait bloquée au-dessus : ces cases invisibles la reçoivent et la donnent au dernier titre.
+struct GridTail: View {
+    let count: Int, columns: Int, width: CGFloat, height: CGFloat
+    let toLast: () -> Void
+    var body: some View {
+        let miss = count == 0 || columns < 2 ? 0 : (columns - count % columns) % columns
+        // une seule rangée : rien au-dessus, donc rien à rattraper (« droite » s'arrête sur le dernier titre)
+        if count > columns { ForEach(0..<miss, id: \.self) { _ in Ghost(toLast: toLast).frame(width: width, height: height) } }
+    }
+    private struct Ghost: View {
+        let toLast: () -> Void
+        @FocusState private var f: Bool
+        var body: some View {
+            Color.clear.contentShape(Rectangle()).focusable(true).focused($f)
+                .onChange(of: f) { _, on in if on { DispatchQueue.main.async { toLast() } } }
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct CollectionGridView: View {
+    @FocusState private var cell: String?
     let kicker: String
     let title: String
     let why: String
@@ -431,7 +453,8 @@ struct CollectionGridView: View {
             .padding(.horizontal, 120).padding(.top, 80)
             if !loaded { ProgressView().tint(.white).frame(maxWidth: .infinity, minHeight: 300) }
             LazyVGrid(columns: cols, spacing: 50) {
-                ForEach(shown) { it in PosterButton(item: it) { open = it } }
+                ForEach(shown) { it in PosterButton(item: it) { open = it }.focused($cell, equals: it.id) }
+                GridTail(count: items.count, columns: cols.count, width: 220, height: 330) { cell = shown.last?.id }
             }
             .padding(.horizontal, 100).padding(.vertical, 40)
         }
