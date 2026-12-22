@@ -48,3 +48,4 @@ $("#bigb").onclick = () => { document.body.classList.add("big"); fit() }; $("#sh
   const t = loadTmdb().catch(e => { console.warn(e); return false }), r = restore(re); if (await t) { if (PROV.demo) PROV.demo.m = 0; rematch(); re() } await r; if (T.ok) { rematch() } re();
   const db = await dbUse(); if (!db) return; try { const a = await db.collection("avis").get(); for (const d of a.docs) AV[d.id] = d.data(); const b = await db.collection("idees").get(); IDL = b.docs.map(d => ({ id: d.id, t: d.data().t })); ideas(); idl() } catch (e) { console.warn(e) }
 })();
+Object.assign(GOTO, GOTO_X);
