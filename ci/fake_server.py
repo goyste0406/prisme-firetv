@@ -668,7 +668,18 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/itunes/search":
             term = (q.get("term") or [""])[0].lower(); country = (q.get("country") or [""])[0]
             res = [{"kind": "feature-movie", "trackName": f[0], "releaseDate": f"{f[1]}-03-01T08:00:00Z", "trackTimeMillis": f[2] * 60000,
-                    "previewUrl": APPLE_PREVIEW} for f in FILMS if f[0].lower() == term and country == "fr" and "tvShow" not in (q.get("media") or [""])]
+                    "previewUrl": APPLE_PREVIEW} for f in FILMS if f[0].lower() == term and country == "fr" and "tvShow" not in (q.get("media") or [""]) and f[0] != "Joker"]
+            # une série avec bande-annonce ; Joker : introuvable par son titre, seulement par son numéro exact
+            if "tvShow" in (q.get("media") or [""]) and term == "breaking bad" and country == "fr":
+                res = [{"kind": "tv-episode", "collectionName": "Breaking Bad, Saison 1", "releaseDate": "2008-01-20T08:00:00Z", "previewUrl": APPLE_PREVIEW}]
+            return self.send(200, {"resultCount": len(res), "results": res})
+        if p == "/itunes/wikidata":
+            joker = 1000 + [f[0] for f in FILMS].index("Joker")
+            hit = f'"{joker}"' in (q.get("query") or [""])[0]
+            return self.send(200, {"results": {"bindings": [{"i": {"value": "987654321"}}] if hit else []}})
+        if p == "/itunes/lookup":
+            ok = (q.get("id") or [""])[0] == "987654321" and (q.get("country") or [""])[0] == "fr"
+            res = [{"kind": "feature-movie", "trackName": "Joker (2019)", "releaseDate": "2019-10-09T07:00:00Z", "trackTimeMillis": 7320000, "previewUrl": APPLE_PREVIEW}] if ok else []
             return self.send(200, {"resultCount": len(res), "results": res})
         if p.startswith("/tmdb/3"):
             r = tmdb(p[len("/tmdb/3"):], q)

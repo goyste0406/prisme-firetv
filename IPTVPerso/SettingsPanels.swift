@@ -269,6 +269,7 @@ struct HomesPanel: View {
             }
         }
         PrefGroup(title: "Accueil Films")
+        SpecRow(spec: PrefCatalog.spec("ficheTrl")!)
         SpecRow(spec: PrefCatalog.spec("heroTrl")!)
         SpecRow(spec: PrefCatalog.spec("heroVol")!)
         hiddenRow(.film)

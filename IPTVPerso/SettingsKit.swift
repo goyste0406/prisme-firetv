@@ -134,6 +134,9 @@ enum PrefCatalog {
         PrefSpec(id: "posterHD", cat: "homes", group: "Fiches en arrière-plan", title: "Qualité des affiches",
                  desc: "Légères : ≈ 60 Mo pour 1 000 fiches. HD : ≈ 160 Mo pour 1 000 fiches.", key: "posterHD", values: tf, labels: ["Légères", "HD"], def: true, asList: true),
         // Accueil Films
+        PrefSpec(id: "ficheTrl", cat: "homes", group: "Accueil Films", title: "Bande-annonce dans les fiches",
+                 desc: "Elle démarre derrière la fiche du film ou de la série. OK sur son bouton : en grand, avec le son, sans quitter la fiche.",
+                 key: "ficheTrl", values: [0, 1, 2], labels: ["seulement avec le bouton", "sans le son", "son faible"], def: 2),
         PrefSpec(id: "heroTrl", cat: "homes", group: "Accueil Films", title: "Bande-annonce quand tu restes sur la bannière",
                  desc: "La bande-annonce du titre de la grande affiche démarre si tu restes dessus, avec un compte à rebours ; une touche pour revenir.",
                  key: "heroTrl", values: [0, 5, 10, 15, 30], labels: ["désactivée", "après 5 s", "après 10 s", "après 15 s", "après 30 s"], def: 10),

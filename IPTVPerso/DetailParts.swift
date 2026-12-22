@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import AVFoundation
 import UIKit
 
@@ -149,54 +150,182 @@ struct DetailBackdrop: View {
     var video: AVPlayer? = nil
     var playing = false
     var peek = false
+    /// bande-annonce en grand : plus aucun voile, image entière
+    var full = false
     var body: some View {
         ZStack {
             ArtView(backdrop: backdrop, poster: poster, maxPixel: 1920, posterWidthRatio: 0.24).frame(width: 1920, height: 1080).clipped()
             if let video {
-                VideoLayer(player: video).frame(width: 1920, height: 1080).clipped().opacity(playing ? 1 : 0)
+                Color.black.opacity(full ? 1 : 0)
+                VideoLayer(player: video, fill: !full).frame(width: 1920, height: 1080).clipped().opacity(playing ? 1 : 0)
             }
             Group {
                 LinearGradient(colors: [P.room.opacity(0.96), P.room.opacity(0.62), .clear], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(colors: [.black.opacity(0.35), .clear, P.room.opacity(0.85), P.room], startPoint: .top, endPoint: .bottom)
-            }.opacity(peek ? 0.25 : 1)
+            }.opacity(full ? 0 : (peek ? 0.25 : 1))
         }
         .frame(width: 1920, height: 1080)
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.45), value: peek)
+        .animation(.easeInOut(duration: 0.45), value: full)
         .animation(.easeInOut(duration: 0.6), value: playing)
     }
 }
 
-/// Bande-annonce de fond d'une fiche : démarre 2,5 s après l'ouverture, son faible ; plus fort quand on la regarde.
+/// Lecteur de bande-annonce d'une fiche (film ou série). Une seule lecture du début à la fin :
+///  · en fond de fiche, dès que l'image avance vraiment (jamais d'écran noir), au plus tôt 2 s après l'ouverture ;
+///  · en grand, dans la même page : la vidéo continue au même endroit, le texte s'efface, le son monte ;
+///  · en pause quand on descend dans la fiche ou qu'une fenêtre s'ouvre ; arrêtée quand un film démarre.
+@MainActor
 final class TrailerHolder: ObservableObject {
     @Published private(set) var player: AVPlayer?
+    /// l'image de la bande-annonce est visible à la place de l'affiche
     @Published private(set) var playing = false
+    /// bande-annonce en grand dans la fiche
+    @Published private(set) var expanded = false
+    @Published private(set) var paused = false
+    /// avancement, à part : il change 4 fois par seconde et ne doit pas redessiner toute la fiche
+    final class Clock: ObservableObject { @Published var v: Double = 0 }
+    let clock = Clock()
+    @Published private(set) var failed = false
     private var tp: TrailerPlayer?
+    private var subs: Set<AnyCancellable> = []
+    private var wanted = false, hold = false, loudOn = false
     private var work: DispatchWorkItem?
-    private var endObs: NSObjectProtocol?
 
-    func arm(_ url: URL) {
+    /// 0 désactivée, 1 sans le son, 2 son faible
+    static var mode: Int { UserDefaults.standard.object(forKey: "prisme.pref.ficheTrl") as? Int ?? 2 }
+    private var volume: Float { expanded ? 1 : (Self.mode == 1 ? 0 : (loudOn ? 0.7 : 0.18)) }
+
+    /// `auto` : la lecture commence toute seule en fond ; sinon la vidéo attend le bouton.
+    func arm(_ url: URL, auto: Bool, opened: Date) {
         stop()
         let t = TrailerPlayer(url: url)
-        tp = t; player = t.player
-        endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: t.player.currentItem, queue: .main) { [weak self] _ in
-            self?.playing = false
-        }
-        let w = DispatchWorkItem { [weak self] in
-            guard let self, let tp = self.tp else { return }
-            tp.play(volume: 0.18); self.playing = true
-        }
+        tp = t; player = t.player; failed = false; clock.v = 0
+        subs = []
+        t.$moving.receive(on: RunLoop.main).sink { [weak self] m in if m, let s = self, s.wanted { s.playing = true } }.store(in: &subs)
+        t.$progress.receive(on: RunLoop.main).sink { [weak self] p in self?.clock.v = p }.store(in: &subs)
+        t.$failed.receive(on: RunLoop.main).sink { [weak self] f in if f { self?.failed = true; self?.stop() } }.store(in: &subs)
+        t.$ended.receive(on: RunLoop.main).sink { [weak self] e in
+            guard e, let s = self else { return }
+            s.wanted = false; s.playing = false; s.expanded = false; s.paused = false      // l'affiche revient
+        }.store(in: &subs)
+        guard auto, Self.mode > 0 else { return }
+        let w = DispatchWorkItem { [weak self] in self?.start() }
         work = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 2 - Date().timeIntervalSince(opened)), execute: w)
     }
-    func loud(_ on: Bool) { tp?.player.volume = on ? 0.7 : 0.18 }
+    private func start() {
+        guard let tp else { return }
+        wanted = true; paused = false
+        if hold && !expanded { return }
+        if tp.ended { tp.restart() }
+        tp.play(volume: volume)
+        if tp.moving { playing = true }
+    }
+    func loud(_ on: Bool) { loudOn = on; if !expanded { tp?.player.volume = volume } }
+    /// fiche défilée vers le bas, fenêtre ouverte : pause ; reprise au même endroit
+    func hold(_ on: Bool) {
+        guard hold != on else { return }
+        hold = on
+        guard wanted, !expanded else { return }
+        if on { tp?.pause() } else { tp?.play(volume: volume) }
+    }
+    func expand() { guard tp != nil else { return }; work?.cancel(); expanded = true; hold = false; start() }
+    func collapse() {
+        guard expanded else { return }
+        expanded = false
+        if Self.mode == 0 { stop() } else { if paused { start() } else { tp?.player.volume = volume } }
+    }
+    func toggle() { guard let tp else { return }; if paused { start() } else { tp.pause(); paused = true } }
+    func skip(_ s: Double) { tp?.skip(s) }
+    func restart() { tp?.restart(); paused = false }
     func stop() {
         work?.cancel(); work = nil
         tp?.pause()
-        playing = false
-        if let endObs { NotificationCenter.default.removeObserver(endObs); self.endObs = nil }
+        wanted = false; playing = false; expanded = false; paused = false
     }
 }
+
+/// Commandes de la bande-annonce en grand, posées sur la vidéo de la fiche. Retour (Menu) revient à la fiche.
+struct TrailerStage: View {
+    @ObservedObject var bg: TrailerHolder
+    let lang: String
+    let title: String
+    var playTitle = "Regarder le film"
+    let playFilm: (() -> Void)?
+    let close: () -> Void
+    @FocusState private var foc: Int?
+    @State private var shown = true
+    @State private var seen = Date()
+    @State private var timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private struct Line: View {
+        @ObservedObject var clock: TrailerHolder.Clock
+        var body: some View {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.2))
+                    Capsule().fill(Color.white).frame(width: g.size.width * clock.v)
+                }
+            }.frame(height: 7)
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [.black.opacity(0.5), .clear, .clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom).opacity(shown ? 1 : 0).allowsHitTesting(false)
+            if !bg.playing { ProgressView().scaleEffect(1.6).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            Text("BANDE-ANNONCE " + (lang.isEmpty ? "" : lang + " · ") + title).font(P.font(24, .semibold)).lineLimit(1)
+                .padding(.horizontal, 24).padding(.vertical, 14).glass(22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.leading, 105).padding(.top, 70).opacity(shown ? 1 : 0)
+            VStack(spacing: 30) {
+                HStack(spacing: 16) {
+                    button(0, "gobackward.10", "Reculer de 10 secondes") { bg.skip(-10) }
+                    button(1, bg.paused ? "play.fill" : "pause.fill", bg.paused ? "Lecture" : "Pause") { bg.toggle() }
+                    button(2, "goforward.10", "Avancer de 10 secondes") { bg.skip(10) }
+                    button(3, "arrow.counterclockwise", "Revoir depuis le début") { bg.restart() }
+                    Spacer()
+                    if let playFilm {
+                        Button { playFilm() } label: { PlayLabel(title: playTitle) }.buttonStyle(PrimaryStyle()).focused($foc, equals: 4)
+                    }
+                }.focusSection()
+                Line(clock: bg.clock)
+            }
+            .padding(.horizontal, 105).padding(.bottom, 60).opacity(shown ? 1 : 0.02)
+        }
+        .frame(width: 1920, height: 1080)
+        .animation(.easeInOut(duration: 0.3), value: shown)
+        .defaultFocus($foc, 1)
+        .onAppear { wake(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { foc = 1 } }
+        .onChange(of: foc) { _, _ in wake() }
+        .onChange(of: bg.paused) { _, _ in wake() }
+        .onReceive(timer) { _ in
+            if shown, !bg.paused, bg.playing, Date().timeIntervalSince(seen) > 4 { shown = false }
+        }
+        .onPlayPauseCommand { bg.toggle(); wake() }
+        .onExitCommand { close() }
+        .accessibilityIdentifier("trailer-stage")
+    }
+    private func wake() { seen = Date(); shown = true }
+    private func button(_ i: Int, _ icon: String, _ label: String, _ act: @escaping () -> Void) -> some View {
+        Button { wake(); act() } label: { Image(systemName: icon).font(P.font(30, .semibold)) }
+            .buttonStyle(FicheButtonStyle(square: true)).focused($foc, equals: i).accessibilityLabel(label)
+    }
+}
+
+/// Dit si le haut de la fiche est encore à l'écran (sinon la bande-annonce de fond se met en pause).
+struct TopWatcher: View {
+    let changed: (Bool) -> Void
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.onChange(of: g.frame(in: .global).minY < -260) { _, away in changed(away) }
+        }
+    }
+}
+
+/// Ce qu'il faut savoir d'un titre pour chercher sa bande-annonce.
+struct TrailerAsk: Hashable { let title: String; let year: Int; let minutes: Int; let tmdb: Int }
 
 /// Boutons de la fiche (simulateur « fx-btn ») : 81 pt de haut, coins 30 ; Lecture blanc ; les autres verre sombre ;
 /// sélectionné : blanc, texte noir, léger zoom. `square` = bouton carré à coins arrondis (Ma liste, bande-annonce).

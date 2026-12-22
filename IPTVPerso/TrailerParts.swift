@@ -7,7 +7,8 @@ import CoreImage
 // YouTube ne peut pas être lu à l'intérieur d'une app Apple TV sans enfreindre ses conditions (tvOS n'a pas de
 // navigateur intégré et l'extraction du flux est interdite). PRISME utilise donc les bandes-annonces officielles
 // de l'iTunes Store d'Apple (API publique de recherche, sans clé), lues directement avec le lecteur d'Apple.
-// Store français d'abord (souvent en VF), sinon store américain (VO). Rien trouvé → pas de bande-annonce.
+// Store français d'abord (souvent en VF), sinon store américain (VO). Le film est reconnu par son numéro exact, à défaut
+// par son titre et son année. Rien trouvé → QR code de la bande-annonce YouTube, à regarder sur l'iPhone.
 
 struct Trailer: Identifiable, Hashable {
     let url: URL
@@ -16,65 +17,138 @@ struct Trailer: Identifiable, Hashable {
     var id: String { url.absoluteString }
 }
 
+/// Appels à l'iTunes Store : Apple en accepte une vingtaine par minute. Au-delà il refuse, et prisme prenait ce refus
+/// pour « pas de bande-annonce ». On compte donc les appels et on attend son tour ; un échec n'est jamais retenu.
+actor ItunesGate {
+    static let shared = ItunesGate()
+    private var calls: [Date] = []
+    private var blockedUntil = Date.distantPast
+    /// nil = pas de réponse (réseau, refus) ; liste vide = Apple a répondu « rien »
+    func results(_ path: String, _ items: [URLQueryItem]) async -> [[String: Any]]? {
+        guard Date() >= blockedUntil else { return nil }
+        calls.removeAll { Date().timeIntervalSince($0) > 60 }
+        if calls.count >= 18, let first = calls.first {
+            try? await Task.sleep(nanoseconds: UInt64(max(0.1, 60.5 - Date().timeIntervalSince(first)) * 1_000_000_000))
+        }
+        if Task.isCancelled { return nil }
+        calls.append(Date())
+        var c = URLComponents(string: Debug.itunesBase + path)
+        c?.queryItems = items
+        guard let url = c?.url else { return nil }
+        var req = URLRequest(url: url); req.timeoutInterval = 12
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return nil }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 200
+        if code == 403 || code == 429 { blockedUntil = Date().addingTimeInterval(60); return nil }
+        guard code == 200, let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return d["results"] as? [[String: Any]]
+    }
+}
+
 enum TrailerStore {
-    private static var memo: [String: Trailer?] = [:]
-    // 253 : v2 — les titres absents de l'ancienne recherche (France puis États-Unis) sont recherchés à nouveau
-    // avec les nouvelles sources (titre original en France, Canada) ; simple cache, aucune donnée personnelle
-    private static let saved = "prisme.trailers.v2"
+    private struct Miss: Error {}
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var memo: [String: Trailer?] = [:]
+    /// v3 : les « rien trouvé » d'avant (souvent de simples refus d'Apple) sont oubliés ; désormais ils expirent après 14 jours
+    private static let saved = "prisme.trailers.v3"
+
+    private static func memoKey(_ title: String, _ year: Int, _ tmdb: Int, _ tv: Bool) -> String { (tv ? "t:" : "m:") + (tmdb > 0 ? String(tmdb) : TitleTools.fold(title) + "|\(year)") }
+    private static func remember(_ k: String, _ t: Trailer?) {
+        lock.lock(); defer { lock.unlock() }
+        memo[k] = .some(t)
+        var all = UserDefaults.standard.dictionary(forKey: saved) ?? [:]
+        if all.count > 3000 { all.removeAll() }
+        all[k] = ["u": t?.url.absoluteString ?? "", "l": t?.lang ?? "", "d": String(Int(Date().timeIntervalSince1970))]
+        UserDefaults.standard.set(all, forKey: saved)
+    }
+    private static func known(_ k: String) -> Trailer?? {
+        lock.lock(); defer { lock.unlock() }
+        if let m = memo[k] { return .some(m) }
+        guard let d = UserDefaults.standard.dictionary(forKey: saved)?[k] as? [String: String] else { return nil }
+        if let u = d["u"], !u.isEmpty, let url = URL(string: u) { return .some(Trailer(url: url, lang: d["l"] ?? "")) }
+        let age = Date().timeIntervalSince1970 - (Double(d["d"] ?? "") ?? 0)
+        return age < 14 * 86400 ? .some(nil) : nil
+    }
+    /// la vidéo enregistrée ne répond plus (adresse changée chez Apple) : on l'oublie pour la rechercher
+    static func forget(title: String, year: Int, tmdb: Int, tv: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        let k = memoKey(title, year, tmdb, tv)
+        memo[k] = nil
+        var all = UserDefaults.standard.dictionary(forKey: saved) ?? [:]
+        all[k] = nil
+        UserDefaults.standard.set(all, forKey: saved)
+    }
 
     /// Bande-annonce d'un film (ou d'une série quand l'iTunes Store en propose une).
     static func find(title: String, year: Int, minutes: Int, tmdb: Int, tv: Bool) async -> Trailer? {
-        let mk = (tv ? "t:" : "m:") + (tmdb > 0 ? String(tmdb) : TitleTools.fold(title) + "|\(year)")
-        if let m = memo[mk] { return m }
-        if let d = UserDefaults.standard.dictionary(forKey: saved)?[mk] as? [String: String] {
-            if d["u"] == "" { memo[mk] = .some(nil); return nil }
-            if let u = d["u"].flatMap(URL.init(string:)) { let t = Trailer(url: u, lang: d["l"] ?? ""); memo[mk] = t; return t }
-        }
-        var out: Trailer? = nil
-        let titles = [title]
-        // titre anglais / original (TMDB) pour le store américain
-        var titlesEN: [String] = []
-        if tmdb > 0, let key = TmdbKey.value {
-            let api = TmdbAPI(key: key)
-            if let d = await api.get((tv ? "/tv/" : "/movie/") + String(tmdb), [("language", "en-US")]) {
-                for k in ["title", "name", "original_title", "original_name"] { if let t = d[k] as? String, !t.isEmpty, !titlesEN.contains(t) { titlesEN.append(t) } }
-            }
-        }
-        // 253 : plus de sources — store français avec le titre français puis le titre original, store canadien
-        // (langue non précisée : on ne l'affiche pas), puis store américain (VO)
-        for t in titles + titlesEN where out == nil { if let u = await search(t, year: year, minutes: minutes, country: "fr", tv: tv) { out = Trailer(url: u, lang: "VF") } }
-        for t in titles + titlesEN where out == nil { if let u = await search(t, year: year, minutes: minutes, country: "ca", tv: tv) { out = Trailer(url: u, lang: "") } }
-        for t in titlesEN + titles where out == nil { if let u = await search(t, year: year, minutes: minutes, country: "us", tv: tv) { out = Trailer(url: u, lang: "VO") } }
-        memo[mk] = out
-        var all = UserDefaults.standard.dictionary(forKey: saved) ?? [:]
-        if all.count > 3000 { all.removeAll() }
-        all[mk] = ["u": out?.url.absoluteString ?? "", "l": out?.lang ?? ""]
-        UserDefaults.standard.set(all, forKey: saved)
-        return out
+        let k = memoKey(title, year, tmdb, tv)
+        if let t = known(k) { return t }
+        do {
+            let t = try await look(title: title, year: year, minutes: minutes, tmdb: tmdb, tv: tv)
+            if t == nil && Task.isCancelled { return nil }
+            remember(k, t)
+            return t
+        } catch { return nil }      // réseau ou refus : rien n'est retenu, on réessaiera à la prochaine ouverture
     }
 
-    /// Recherche iTunes : ne garde qu'un film (ou une saison) au titre identique et de la même année (± 1 an).
-    private static func search(_ title: String, year: Int, minutes: Int, country: String, tv: Bool) async -> URL? {
-        guard !title.isEmpty else { return nil }
-        var c = URLComponents(string: Debug.itunesBase + "/search")
-        c?.queryItems = [URLQueryItem(name: "term", value: title), URLQueryItem(name: "country", value: country),
-                         URLQueryItem(name: "media", value: tv ? "tvShow" : "all"), URLQueryItem(name: "limit", value: "40")]
-        if tv { c?.queryItems?.append(URLQueryItem(name: "entity", value: "tvSeason")) }
+    private static func look(title: String, year: Int, minutes: Int, tmdb: Int, tv: Bool) async throws -> Trailer? {
+        var failed = false
+        // 1. film : son numéro exact dans l'iTunes Store (Wikidata relie les numéros TMDB et iTunes) — aucun risque d'homonyme
+        if !tv, tmdb > 0 {
+            let ids = await itunesIDs(tmdb: tmdb)
+            if ids == nil { failed = true }
+            if let ids, !ids.isEmpty {
+                for (country, lang) in [("fr", "VF"), ("us", "VO"), ("ca", "")] {
+                    guard let res = await ItunesGate.shared.results("/lookup", [URLQueryItem(name: "id", value: ids.prefix(40).joined(separator: ",")), URLQueryItem(name: "country", value: country)]) else { failed = true; continue }
+                    if let u = best(res, title: "", year: year, minutes: minutes, tv: false) { return Trailer(url: u, lang: lang) }
+                }
+            }
+        }
+        // 2. par le titre : français, puis original, dans les stores français et américain
+        var other: [String] = []
+        if tmdb > 0, let key = TmdbKey.value, let d = await TmdbAPI(key: key).get((tv ? "/tv/" : "/movie/") + String(tmdb), [("language", "en-US")]) {
+            for k in ["title", "name", "original_title", "original_name"] {
+                if let t = d[k] as? String, !t.isEmpty, !(other + [title]).contains(where: { TitleTools.fold($0) == TitleTools.fold(t) }) { other.append(t) }
+            }
+        }
+        let tries = ([title] + other).map { ($0, "fr", "VF") } + (other.isEmpty ? [title] : other).map { ($0, "us", "VO") } + (tv ? [] : [(title, "ca", "")])
+        for (t, country, lang) in tries where !t.isEmpty {
+            var q = [URLQueryItem(name: "term", value: t), URLQueryItem(name: "country", value: country), URLQueryItem(name: "media", value: tv ? "tvShow" : "all"), URLQueryItem(name: "limit", value: "40")]
+            if tv { q.append(URLQueryItem(name: "entity", value: "tvSeason")) }
+            guard let res = await ItunesGate.shared.results("/search", q) else { failed = true; continue }
+            if let u = best(res, title: t, year: year, minutes: minutes, tv: tv) { return Trailer(url: u, lang: lang) }
+        }
+        if failed { throw Miss() }
+        return nil
+    }
+
+    /// Numéros iTunes d'un film d'après son numéro TMDB. nil = pas de réponse. Seul le numéro du film est envoyé.
+    private static func itunesIDs(tmdb: Int) async -> [String]? {
+        let base = Debug.itunesBase == "https://itunes.apple.com" ? "https://query.wikidata.org/sparql" : Debug.itunesBase + "/wikidata"
+        var c = URLComponents(string: base)
+        c?.queryItems = [URLQueryItem(name: "format", value: "json"), URLQueryItem(name: "query", value: "SELECT ?i WHERE { ?f wdt:P4947 \"\(tmdb)\" ; wdt:P6398 ?i }")]
         guard let url = c?.url else { return nil }
-        var req = URLRequest(url: url); req.timeoutInterval = 12
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let res = d["results"] as? [[String: Any]] else { return nil }
+        var req = URLRequest(url: url); req.timeoutInterval = 10
+        req.setValue("prisme/1.8 (tvOS)", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req), ((resp as? HTTPURLResponse)?.statusCode ?? 200) == 200,
+              let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let b = (d["results"] as? [String: Any])?["bindings"] as? [[String: Any]] else { return nil }
+        return b.compactMap { ($0["i"] as? [String: Any])?["value"] as? String }.filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+    }
+
+    /// Meilleur résultat : un film (ou une saison) au titre identique et de la même année (± 1 an).
+    /// Titre vide = résultats obtenus par numéro exact : seul un doute sur l'année ou la durée départage.
+    private static func best(_ res: [[String: Any]], title: String, year: Int, minutes: Int, tv: Bool) -> URL? {
         let want = TitleTools.fold(title)
         var best: (URL, Int)? = nil
         for r in res {
             if !tv, (r["kind"] as? String) != "feature-movie" { continue }
             guard let p = r["previewUrl"] as? String, let u = URL(string: p) else { continue }
-            let name = (r["trackName"] as? String) ?? (r["collectionName"] as? String) ?? ""
-            var n = TitleTools.fold(name)
-            if tv, let i = n.range(of: "saison") ?? n.range(of: "season") { n = String(n[..<i.lowerBound]).trimmingCharacters(in: .whitespaces) }
-            guard n == want || (TmdbAPI.similarity(n, want) > 0.92) else { continue }
             let y = Int(((r["releaseDate"] as? String) ?? "").prefix(4)) ?? 0
-            if !tv, year > 0, y > 0, abs(y - year) > 1 { continue }
+            if !want.isEmpty {
+                var n = TitleTools.fold((r["trackName"] as? String) ?? (r["collectionName"] as? String) ?? "")
+                if tv, let i = n.range(of: "saison") ?? n.range(of: "season") { n = String(n[..<i.lowerBound]).trimmingCharacters(in: .whitespaces) }
+                guard n == want || n == want + " (\(y))" || n == want + " \(y)" || TmdbAPI.similarity(n, want) > 0.92 else { continue }
+                if !tv, year > 0, y > 0, abs(y - year) > 1 { continue }
+            }
             var score = 0
             if y == year { score += 2 }
             if minutes > 0, let ms = r["trackTimeMillis"] as? Int, abs(ms / 60000 - minutes) <= 8 { score += 2 }
@@ -209,6 +283,9 @@ final class TrailerPlayer: ObservableObject {
     @Published var progress: Double = 0
     @Published var ended = false
     @Published var ready = false
+    /// l'image avance vraiment (et pas seulement « demandée ») : c'est là qu'on remplace l'affiche par la vidéo
+    @Published var moving = false
+    @Published var failed = false
     private var obs: Any?
     private var endObs: NSObjectProtocol?
     private var statusObs: NSKeyValueObservation?
@@ -221,12 +298,13 @@ final class TrailerPlayer: ObservableObject {
         obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
             guard let self, let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 else { return }
             self.progress = t.seconds / d
+            if t.seconds > 0.05, self.player.rate > 0, !self.moving { self.moving = true }
         }
         endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main) { [weak self] _ in
             self?.ended = true
         }
         statusObs = player.currentItem?.observe(\.status, options: [.new]) { [weak self] it, _ in
-            DispatchQueue.main.async { self?.ready = it.status == .readyToPlay }
+            DispatchQueue.main.async { self?.ready = it.status == .readyToPlay; if it.status == .failed { self?.failed = true } }
         }
     }
     deinit {
@@ -236,6 +314,11 @@ final class TrailerPlayer: ObservableObject {
     }
     func play(volume: Float) { player.volume = volume; player.play() }
     func pause() { player.pause() }
+    func skip(_ s: Double) {
+        guard let d = player.currentItem?.duration.seconds, d.isFinite else { return }
+        ended = false
+        player.seek(to: CMTime(seconds: min(max(0, player.currentTime().seconds + s), max(0, d - 0.5)), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
     func restart() { ended = false; player.seek(to: .zero); player.play() }
 }
 
@@ -251,7 +334,11 @@ struct VideoLayer: UIViewRepresentable {
         let v = V(); v.pl.player = player; v.pl.videoGravity = fill ? .resizeAspectFill : .resizeAspect; v.backgroundColor = .clear
         return v
     }
-    func updateUIView(_ v: V, context: Context) { v.pl.player = player }
+    func updateUIView(_ v: V, context: Context) {
+        if v.pl.player !== player { v.pl.player = player }
+        let g: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if v.pl.videoGravity != g { v.pl.videoGravity = g }
+    }
 }
 
 /// Puce « VF · 🔈 son faible » / « 🔊 OK pour le plein écran » du simulateur (en haut à droite de la fiche).

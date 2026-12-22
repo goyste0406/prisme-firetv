@@ -27,7 +27,12 @@ struct SeriesDetailView: View {
     @State private var actor: CastMember?
     @State private var live: LiveLaunch?
     @State private var trailer: Trailer?
-    @State private var showTrailer: Trailer?
+    @State private var trailerAsk: TrailerAsk?
+    @State private var opened = Date()
+    @State private var trailerRetry = false
+    @StateObject private var bg = TrailerHolder()
+    @FocusState private var trailerFocused: Bool
+    private var peek: Bool { trailerFocused && bg.playing }
     @State private var ytTrailer: YouTubeTrailer?
     @State private var showQR: YouTubeTrailer?
     @State private var loading = true
@@ -72,6 +77,8 @@ struct SeriesDetailView: View {
                 }
                 .padding(.leading, 90).padding(.trailing, 64).padding(.top, 70).padding(.bottom, 50)
                 .frame(height: 1080, alignment: .top)
+                .opacity(peek ? 0.3 : 1).animation(.easeInOut(duration: 0.45), value: peek)
+                .background(TopWatcher { bg.hold($0) })
                 if !similar.isEmpty {
                     CrossRow(kind: .series, base: fiche, title: title, cands: similar.map(\.item), skip: [], open: { openOther = $0 })
                         .padding(.horizontal, 120).padding(.top, 20).padding(.bottom, 100)
@@ -79,21 +86,29 @@ struct SeriesDetailView: View {
             }
         }
         .scrollClipDisabled()
-        .disabled(pickVersion)
+        .disabled(pickVersion || bg.expanded)
+        .opacity(bg.expanded ? 0 : 1)
         .background {
             let hasBd = fiche?.backdrop.isEmpty == false
             ZStack {
-                DetailBackdrop(backdrop: hasBd ? Fiche.img(fiche!.backdrop, "original") : info.backdrop, poster: item.posterURL)
-                Color.black.opacity(0.25)
+                DetailBackdrop(backdrop: hasBd ? Fiche.img(fiche!.backdrop, "original") : info.backdrop, poster: item.posterURL, video: bg.player, playing: bg.playing, peek: peek, full: bg.expanded)
+                Color.black.opacity(bg.expanded || peek ? 0 : 0.25)
             }
         }
         .background(P.room)
         .ignoresSafeArea()
         .navigationDestination(item: $openOther) { it in DetailView(item: it) }
         .task(id: item.id) { await load() }
+        .task(id: trailerAsk) { await loadTrailer() }
         .fullScreenCover(item: $playing) { r in VodPlayerView(request: r) }
         .fullScreenCover(item: $live) { l in LivePlayerView(channels: [l.ch], start: 0) }
-        .fullScreenCover(item: $showTrailer) { t in TrailerScreen(trailer: t, title: title, playFilm: trailerPlay, playTitle: "Regarder la série") }
+        .onDisappear { bg.stop() }
+        .onChange(of: peek) { _, p in bg.loud(p) }
+        .onChange(of: playing?.id) { _, p in if p != nil { bg.stop() } }
+        .onChange(of: live?.id) { _, l in if l != nil { bg.stop() } }
+        .onChange(of: pickVersion || showSyn || actor != nil || showQR != nil || showRecap != nil) { _, o in bg.hold(o) }
+        .onChange(of: bg.expanded) { _, e in if !e, playing == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { trailerFocused = true } } }
+        .onChange(of: bg.failed) { _, f in if f { trailerBroken() } }
         .fullScreenCover(item: $showQR) { t in TrailerQRScreen(trailer: t, title: title, backdrop: item.backdropHD, playFilm: trailerPlay, playTitle: "Regarder la série") }
         .fullScreenCover(item: $showRecap) { plan in
             RecapScreen(plan: plan, backdrop: (fiche?.backdrop.isEmpty == false) ? Fiche.img(fiche!.backdrop, "original") : info.backdrop, poster: item.posterURL) { mainAction() }
@@ -106,6 +121,12 @@ struct SeriesDetailView: View {
         .sheet(isPresented: $showSyn) { SynopsisSheet(kicker: "SÉRIE", title: title, text: plot.isEmpty ? "Pas de résumé chez le fournisseur." : plot) }
         .sheet(item: $actor) { a in ActorSheet(actor: a, kind: .series, excluding: item.clean.key) }
         // 253 : même fenêtre des sources que les films (badges de langue et de qualité, fournisseur)
+        .overlay {
+            if bg.expanded {
+                TrailerStage(bg: bg, lang: trailer?.lang ?? "", title: title, playTitle: "Regarder la série", playFilm: trailerPlay, close: { bg.collapse() }).transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.4), value: bg.expanded)
         .overlay {
             if pickVersion {
                 VersionsModal(title: title, versions: versions, current: cur, provider: { store.provider($0.pid)?.name ?? "Fournisseur" },
@@ -209,9 +230,10 @@ struct SeriesDetailView: View {
                         Text("\(max(1, versions.count)) SOURCE\(versions.count > 1 ? "S ▾" : "")").font(P.font(19, .bold)).tracking(1).opacity(0.6)
                     }
                 }.buttonStyle(FicheButtonStyle())
-                if let t = trailer {
-                    Button { showTrailer = t } label: { Image(systemName: "film").font(P.font(30, .semibold)) }
-                        .buttonStyle(FicheButtonStyle(square: true))
+                if trailer != nil {
+                    Button { bg.expand() } label: { Image(systemName: "film").font(P.font(30, .semibold)) }
+                        .buttonStyle(FicheButtonStyle(square: true, pulse: peek))
+                        .focused($trailerFocused).accessibilityLabel("Bande-annonce")
                 }
                 else if let y = ytTrailer {
                     // 253 : bande-annonce seulement sur YouTube → QR code à scanner avec l'iPhone
@@ -453,8 +475,8 @@ struct SeriesDetailView: View {
             }
             // les boutons de la saison sur leur propre ligne : rien ne dépasse du panneau
             HStack(spacing: 12) {
-                if let t = trailer {
-                    Button { showTrailer = t } label: { Label("Bande-annonce", systemImage: "film").font(P.font(19, .semibold)) }
+                if trailer != nil {
+                    Button { bg.expand() } label: { Label("Bande-annonce", systemImage: "film").font(P.font(19, .semibold)) }
                         .buttonStyle(GlassStyle(radius: 30, minH: 52))
                 }
                 Button {
@@ -668,15 +690,13 @@ struct SeriesDetailView: View {
         // le bouton Reprendre/Commencer n'est sélectionnable qu'une fois les épisodes chargés : on y pose le focus à ce moment-là
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if !all.isEmpty && showRecap == nil && playing == nil { playFocused = true } }
         if fiche == nil, TmdbKey.value != nil { fiche = await FicheWorker.fetchNow(item, tmdbHint: info.tmdb) }
+        trailerAsk = TrailerAsk(title: title, year: (fiche?.year ?? 0) > 0 ? fiche!.year : (item.clean.year > 0 ? item.clean.year : info.year), minutes: 0, tmdb: fiche?.tmdb ?? info.tmdb)
         fills = await EpisodeFill.find(main: chosen ?? item, info: info, versions: v1, providerName: { store.provider($0)?.name ?? "" })
         if let id = fiche?.tmdb ?? (info.tmdb > 0 ? info.tmdb : nil) { upcoming = await UpcomingEpisode.load(tmdb: id, have: Set(all.map { "\($0.season)-\($0.number)" })) }
         if autoPlay, !autoDone, playing == nil, !all.isEmpty { autoDone = true; mainAction() }
         // visite de test : lecture directe d'un épisode
         if let (sn, en) = Debug.playEp, playing == nil, let e = all.first(where: { $0.season == sn && $0.number == en }) { playEpisode(e, from: 0) }
         airings = await LiveStore.airings(title: title, providers: pids)
-        let y = (fiche?.year ?? 0) > 0 ? fiche!.year : (item.clean.year > 0 ? item.clean.year : info.year)
-        trailer = await TrailerStore.find(title: title, year: y, minutes: 0, tmdb: fiche?.tmdb ?? info.tmdb, tv: true)
-        if trailer == nil { ytTrailer = await YouTubeTrailerStore.find(tmdb: fiche?.tmdb ?? info.tmdb, tv: true, provider: info.trailer) }
         var it = item; it.fiche = fiche
         similar = await MediaStore.similar(of: it, genres: genres, pids: pids, limit: 60).map { SimilarItem(item: $0.0, common: $0.1) }
     }
@@ -694,6 +714,22 @@ struct SeriesDetailView: View {
             }
         }
         mainAction()
+    }
+
+    private func loadTrailer() async {
+        guard let a = trailerAsk, trailer == nil else { return }
+        let t = await TrailerStore.find(title: a.title, year: a.year, minutes: 0, tmdb: a.tmdb, tv: true)
+        guard !Task.isCancelled else { return }
+        if let t { trailer = t; ytTrailer = nil; bg.arm(t.url, auto: Debug.bgTrailer && playing == nil && showRecap == nil && !autoPlay, opened: opened) }
+        else { ytTrailer = await YouTubeTrailerStore.find(tmdb: a.tmdb, tv: true, provider: info.trailer) }
+    }
+    private func trailerBroken() {
+        guard let a = trailerAsk else { return }
+        TrailerStore.forget(title: a.title, year: a.year, tmdb: a.tmdb, tv: true)
+        trailer = nil
+        Task {
+            if !trailerRetry { trailerRetry = true; await loadTrailer() } else { ytTrailer = await YouTubeTrailerStore.find(tmdb: a.tmdb, tv: true, provider: info.trailer) }
+        }
     }
 
     private var trailerPlay: (() -> Void)? {
