@@ -628,7 +628,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     private func switchVersion(_ i: Int) {
         guard req.versions.indices.contains(i), i != versionIndex else { return }
         let p = position
-        versionIndex = i; ui.versionCur = i
+        versionIndex = i; ui.versionCur = i; ui.meta = req.versions[i].label
         start(at: p)
         toast("Version : " + req.versions[i].label)
     }
@@ -696,7 +696,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
             let host = req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].url.host : req.url.host
             guard let i = pickSource(k, L.map { ($0, req.versions[$0].label, req.versions[$0].url.host) }, current: req.versions.indices.contains(versionIndex) ? req.versions[versionIndex].label : "", host: host) else { noOther(k, at: p); return }
             SourceMemory.markBad(old)
-            versionIndex = i; ui.versionCur = i
+            versionIndex = i; ui.versionCur = i; ui.meta = req.versions[i].label
             trial = (currentSource, 0); triedAudio = []
             start(at: p)
             toast("Autre source, même moment : " + req.versions[i].label, seconds: 5)
