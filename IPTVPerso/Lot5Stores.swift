@@ -8,10 +8,11 @@ import SwiftUI
 /// Rangées des accueils Films / Séries, par profil : ordre et rangées masquées.
 @MainActor
 enum HiddenRows {
-    static let films: [(String, String)] = [("reprendre", "Reprendre"), ("pourtoi", "Pour toi"), ("top", "Top 10 du moment"), ("new", "Nouveau sur prisme"),
-                                           ("bec", "Parce que tu as aimé…"), ("liste", "Ma liste"), ("explore", "Explorer"), ("browse", "Parcourir")]
-    static let series: [(String, String)] = [("reprendre", "Reprendre"), ("pourtoi", "Pour toi"), ("top", "Top 10 séries"), ("new", "Nouveau sur prisme"),
-                                            ("liste", "Ma liste"), ("browse", "Parcourir")]
+    // « Parcourir » juste après le Top 10 : atteint en quelques appuis au lieu du bas de la page
+    static let films: [(String, String)] = [("reprendre", "Reprendre"), ("pourtoi", "Pour toi"), ("top", "Top 10 du moment"), ("browse", "Parcourir"),
+                                           ("new", "Nouveau sur prisme"), ("bec", "Parce que tu as aimé…"), ("liste", "Ma liste")]
+    static let series: [(String, String)] = [("reprendre", "Reprendre"), ("pourtoi", "Pour toi"), ("top", "Top 10 séries"), ("browse", "Parcourir"),
+                                            ("new", "Nouveau sur prisme"), ("liste", "Ma liste")]
     static func rows(_ k: MediaKind) -> [(String, String)] { k == .film ? films : series }
     private static func key(_ k: MediaKind, _ w: String) -> String { ProfileStore.shared.key("prisme.home.\(k.rawValue).\(w)") }
     static func hidden(_ k: MediaKind) -> [String] { UserDefaults.standard.stringArray(forKey: key(k, "hid")) ?? [] }

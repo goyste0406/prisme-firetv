@@ -84,6 +84,7 @@ final class Visite: XCTestCase {
         // visite partielle (lancement manuel avec « seulement = lecteur ») : uniquement le lecteur
         if ProcessInfo.processInfo.environment["ONLY"] == "lecteur" { lecteur(); lecteurTV(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "accueil" { accueilUnique(); return }
+        if ProcessInfo.processInfo.environment["ONLY"] == "parcourir" { parcourir(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "maison" { maison(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "panne" { panne(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "maj" { miseAJour(); return }
@@ -128,12 +129,11 @@ final class Visite: XCTestCase {
             shot("I1-apres-150s"); press(.down); Thread.sleep(forTimeInterval: 2); shot("I2-bas"); return
         }
         shot("01-films-ouverture")
-        downUntil(["Catégories", "Licences et sagas"], prefix: "02-films-bas")
-        if focused().contains("Catégories") { press(.right) }
-        // onglet « Licences et sagas » (sélectionné par OK), puis ses tuiles avec logos
-        press(.select); Thread.sleep(forTimeInterval: 1.5); shot("02b-licences-onglet")
-        press(.down); Thread.sleep(forTimeInterval: 1.5); shot("02c-licences-tuiles")
-        press(.right, 2); Thread.sleep(forTimeInterval: 1.5); shot("02d-licences-tuiles-droite")
+        _ = versParcourir(prefix: "02-films-bas")
+        // onglet suivant (ouvert au passage), puis ses tuiles
+        press(.right); Thread.sleep(forTimeInterval: 1.5); shot("02b-parcourir-onglet")
+        press(.down); Thread.sleep(forTimeInterval: 1.5); shot("02c-parcourir-tuiles")
+        press(.right, 2); Thread.sleep(forTimeInterval: 1.5); shot("02d-parcourir-tuiles-droite")
         press(.right, 6); shot("03-films-droite-bas")
         press(.up, 12); shot("04-films-retour-haut")
 
@@ -339,8 +339,8 @@ final class Visite: XCTestCase {
             back(); shot("N\(i)h-\(n)-retour-depuis-rangee")
             press(.down, 30); shot("N\(i)i-\(n)-tout-en-bas")
             if i < 2 {
-                // « Parcourir » › Licences et sagas (Films) / Chaînes (Séries) : logos en couleurs d'origine
-                press(.up); press(.right); press(.select); Thread.sleep(forTimeInterval: 1.5); press(.down); Thread.sleep(forTimeInterval: 2)
+                // « Parcourir » : l'onglet suivant, puis ses tuiles
+                press(.up, 40); _ = versParcourir(prefix: "N\(i)k-\(n)-cherche"); press(.right, 2); press(.down); Thread.sleep(forTimeInterval: 2)
                 shot("N\(i)k-\(n)-logos"); press(.right); shot("N\(i)l-\(n)-logo-selectionne")
             }
             back(); Thread.sleep(forTimeInterval: 2); shot("N\(i)j-\(n)-retour-depuis-le-bas")
@@ -730,26 +730,61 @@ final class Visite: XCTestCase {
         XCTAssertTrue(listeVide(), "l'annulation devait remettre Ma liste vidée")
     }
 
-    /// 1.8 phase 0 — accueils Films et Séries de haut en bas (Ce soir ?, Top 10, Explorer, Parcourir et ses onglets).
+    /// 1.8 phase 0 — accueils Films et Séries de haut en bas (Ce soir ?, Top 10, Parcourir…).
     func accueils() {
         for (k, tab) in [("F", "films"), ("S", "series")] {
             relaunch(["-prisme.debug.tab", tab, "-prisme.debug.demoServer2", "http://127.0.0.1:8098"], wait: 40)
             shot("A\(k)00-ouverture")
             for i in 1...12 { press(.down); shot(String(format: "A\(k)%02d-bas", i)) }
-            // Parcourir : chaque onglet, puis ses tuiles vers la droite
-            downUntil(["Catégories", "Licences et sagas", "Collections", "Chaînes"], max: 6, prefix: "A\(k)P-cherche")
-            // le focus peut être sur les tuiles : remonter jusqu'aux onglets
-            let tabs = ["Catégories", "Licences", "Collections", "Chaînes"]
-            for _ in 0..<3 where !tabs.contains(where: { focused().contains($0) }) { press(.up) }
-            press(.left, 4)
-            for t in 0..<3 {
-                press(.select); Thread.sleep(forTimeInterval: 1.5); shot("A\(k)P\(t)-onglet")
-                press(.down); Thread.sleep(forTimeInterval: 2); shot("A\(k)P\(t)-tuiles")
-                press(.right, 3); Thread.sleep(forTimeInterval: 1.5); shot("A\(k)P\(t)-tuiles-droite")
-                press(.left, 3); press(.up)
-                for _ in 0..<2 where !tabs.contains(where: { focused().contains($0) }) { press(.up) }
-                press(.left, 4); press(.right, t + 1)
+        }
+    }
+
+    /// Onglet de « Parcourir » sélectionné ("" si la sélection est ailleurs).
+    func onglet() -> String {
+        let e = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'parcourir-' AND hasFocus == true")).firstMatch
+        return e.exists ? String(e.identifier.dropFirst("parcourir-".count)) : ""
+    }
+    /// Descend jusqu'aux onglets de « Parcourir » ; rend le nombre d'appuis (0 : pas trouvés).
+    func versParcourir(prefix: String) -> Int {
+        for i in 1...14 { press(.down); shot(String(format: "\(prefix)-%02d", i)); if !onglet().isEmpty { return i } }
+        return 0
+    }
+
+    /// « Parcourir » réorganisé : atteint vite, un onglet s'ouvre au passage, on y revient en remontant, « Tout voir » en grille.
+    func parcourir() {
+        for (k, page, wanted) in [("F", "films", ["genres", "sagas", "studios"]), ("S", "series", ["genres"])] {
+            relaunch(["-prisme.debug.tab", page, "-prisme.debug.demoServer2", "http://127.0.0.1:8098"], wait: 45)
+            shot("P\(k)00-ouverture")
+            let n = versParcourir(prefix: "P\(k)1")
+            XCTAssertTrue(n > 0, "\(page) : « Parcourir » n'a pas été atteint")
+            guard n > 0 else { continue }
+            attach("P\(k)2-appuis", "\(n) appuis pour atteindre Parcourir")
+            press(.left, 7)
+            var seen: [String] = []
+            for _ in 0..<8 {
+                let t = onglet(); guard !t.isEmpty, !seen.contains(t) else { break }
+                seen.append(t); Thread.sleep(forTimeInterval: 1.2); shot("P\(k)3-\(t)")
+                press(.down); shot("P\(k)3-\(t)-tuile")
+                XCTAssertTrue(onglet().isEmpty, "\(page) \(t) : « bas » n'atteint pas les tuiles")
+                press(.right, 3); press(.up)
+                XCTAssertEqual(onglet(), t, "\(page) : remonter doit revenir sur l'onglet ouvert")
+                press(.right)
             }
+            attach("P\(k)4-onglets", seen.joined(separator: " · "))
+            for w in wanted { XCTAssertTrue(seen.contains(w), "\(page) : onglet « \(w) » absent (\(seen))") }
+            // « Tout voir » : au bout des 12 tuiles d'un onglet bien rempli
+            press(.left, 8)
+            var open = false
+            for _ in seen {
+                press(.down); for _ in 0..<13 where !focused().contains("Tout voir") { press(.right) }
+                if focused().contains("Tout voir") { open = true; break }
+                press(.up); press(.right)
+            }
+            if open {
+                press(.select); Thread.sleep(forTimeInterval: 3); shot("P\(k)5-tout-voir")
+                press(.down, 6); shot("P\(k)5-tout-voir-bas"); press(.select); Thread.sleep(forTimeInterval: 3); shot("P\(k)6-ouvert")
+                back(); shot("P\(k)6-retour-grille"); back(); shot("P\(k)7-retour-accueil")
+            } else { attach("P\(k)5", "(aucun onglet de plus de 12 tuiles dans le catalogue de test)") }
         }
     }
 
@@ -1289,9 +1324,9 @@ final class Visite: XCTestCase {
         remote.press(.playPause); w(1.5); shot("B07-panneau-reprendre")
         attach("B07", focused().contains("J'aime") ? "panneau ouvert" : "(panneau absent) " + focused())
         press(.menu); w(1)
-        // C. Explorer / Parcourir : présents avant et après l'ouverture d'une fiche
+        // C. Parcourir : présents avant et après l'ouverture d'une fiche
         relaunch(["-prisme.debug.tab", "films"], wait: 22)
-        downUntil(["Explorer", "Parcourir", "Action", "Science"], max: 14, prefix: "C01")
+        _ = versParcourir(prefix: "C01"); press(.down)
         press(.select); w(5); shot("C02-fiche"); back(); w(3); shot("C03-retour")
         press(.down); shot("C04-bas"); press(.up, 2); shot("C05-haut")
         // D. J'aime sur la fiche film (Inception)

@@ -1,8 +1,8 @@
 import SwiftUI
 
 // MARK: - Accueil Films / Séries (structure et ordre du simulateur)
-// Films  : grande affiche · bande « Ce soir ? » · Reprendre · Top 10 du moment · Nouveau sur prisme · Ma liste · Explorer · Parcourir
-// Séries : grande affiche · bande « À suivre / Ce soir ? / Cette semaine » · Top 10 séries · Ma liste · Parcourir
+// Films  : grande affiche · bande « Ce soir ? » · Reprendre · Top 10 du moment · Parcourir · Nouveau sur prisme · Ma liste
+// Séries : grande affiche · bande « À suivre / Ce soir ? / Cette semaine » · Top 10 séries · Parcourir · Ma liste
 
 private struct HomeSnap {
     var newest: [MediaItem] = []
@@ -122,7 +122,9 @@ struct MediaHomeView: View {
     @State private var askWho = false
     @State private var because: MediaItem?
     @State private var becauseList: [MediaItem] = []
-    @State private var browseTab = ""
+    @State private var openTab: BrowseTab?
+    /// tous les onglets de « Parcourir » sont calculés (une place leur est gardée en attendant)
+    @State private var browseReady = false
     @State private var showAllNew = false
     @State private var showAZ = false
     @State private var forYou: [MediaItem] = []
@@ -149,8 +151,7 @@ struct MediaHomeView: View {
                     TopBar()
                 }
                 .id(BarScrollView<EmptyView>.top)
-                // ordre du simulateur — Films : Ce soir ? · Reprendre · Top 10 · Nouveau · Parce que tu as aimé · Ma liste · Explorer · Parcourir
-                //                       Séries : Ce soir ? · Reprendre · Top 10 · Nouveau · Ma liste · Parcourir
+                // Films et Séries : Ce soir ? · Reprendre · Pour toi · Top 10 · Parcourir · Nouveau · (Parce que tu as aimé) · Ma liste
                 tonightBand
                 // lot 5 : ordre des rangées et rangées masquées, par profil (OK maintenu sur une affiche : monter, descendre, masquer)
                 ForEach(rowOrder, id: \.self) { k in
@@ -179,6 +180,7 @@ struct MediaHomeView: View {
         .navigationDestination(item: $openColl) { c in
             CollectionGridView(kicker: (kind == .film ? "FILMS · " : "SÉRIES · ") + c.kind.uppercased(), title: c.name, why: c.why, loader: c.loader)
         }
+        .navigationDestination(item: $openTab) { t in BrowseAllView(kind: kind, tab: t) }
         .navigationDestination(isPresented: $showAZ) { CatalogAZView(kind: kind) }
         .navigationDestination(isPresented: $showAllNew) {
             CollectionGridView(kicker: kind == .film ? "FILMS" : "SÉRIES", title: "Nouveau sur prisme", why: "Les ajouts des deux dernières semaines chez " + providerNames, loader: { snap.newest })
@@ -238,7 +240,6 @@ struct MediaHomeView: View {
                 MediaRow(title: "Parce que tu as aimé " + b.displayTitle, items: becauseList, open: { open = $0 })
             }
         case "liste": if !mine.isEmpty { MediaRow(title: "Ma liste", items: mine, open: { open = $0 }) }
-        case "explore": if kind == .film && !snap.colls.isEmpty { exploreSection }
         case "browse": browseSection
         default: EmptyView()
         }
@@ -548,67 +549,16 @@ struct MediaHomeView: View {
         return p.joined(separator: " · ")
     }
 
-    // MARK: Explorer
+    // MARK: Parcourir (BrowseRow.swift)
 
-    private var exploreSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HomeHeader(title: "Explorer")
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 30) { ForEach(snap.colls) { c in CollTile(c: c, unit: unit) { openColl = c } } }
-                    .padding(.horizontal, 120).padding(.vertical, 30)
-            }.scrollClipDisabled()
-        }.focusSection()
-    }
-
-    // MARK: Parcourir (Catégories · Licences et sagas / Collections · Catégories · Chaînes)
-
-    private var browseTabs: [(String, String, Int)] {
-        if kind == .film { return [("cat", "Catégories", snap.genres.count + snap.cats.count), ("lic", "Licences et sagas", snap.lics.count)] }
-        return [("col", "Collections", snap.colls.count), ("cat", "Catégories", snap.genres.count + snap.cats.count), ("lic", "Chaînes", snap.lics.count)].filter { $0.2 > 0 }
+    private var browseTabs: [BrowseTab] {
+        browseReady ? BrowseTab.build(kind, genres: snap.genres, lics: snap.lics, colls: snap.colls, cats: snap.cats) : []
     }
 
     @ViewBuilder private var browseSection: some View {
-        let tabs = browseTabs.filter { $0.2 > 0 }
-        if !tabs.isEmpty {
-            let cur = tabs.contains(where: { $0.0 == browseTab }) ? browseTab : tabs[0].0
-            VStack(alignment: .leading, spacing: 18) {
-                HomeHeader(title: "Parcourir")
-                HStack(spacing: 10) {
-                    ForEach(0..<tabs.count, id: \.self) { i in
-                        Button { browseTab = tabs[i].0 } label: {
-                            HStack(spacing: 8) { Text(tabs[i].1); Text("\(tabs[i].2)").font(P.font(17)).opacity(0.55) }.font(P.font(23, .semibold))
-                        }
-                        .buttonStyle(TabPillStyle(selected: cur == tabs[i].0))
-                    }
-                    AZButton { showAZ = true }
-                }
-                .padding(.horizontal, 120)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focusSection()
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 26) { browseRow(cur) }
-                        .padding(.horizontal, 120).padding(.vertical, 26)
-                }
-                .scrollClipDisabled()
-                .focusSection()
-            }
-        }
-    }
-
-    @ViewBuilder private func browseRow(_ t: String) -> some View {
-        switch t {
-        case "lic":
-            ForEach(snap.lics) { c in LicenceTile(c: c, unit: unit) { openColl = c } }
-        case "col":
-            ForEach(snap.colls) { c in CollTile(c: c, unit: unit) { openColl = c } }
-        default:
-            ForEach(snap.genres) { g in
-                WordTile(title: g.name, sub: "\(g.count) \(unit)", candidates: { await MediaStore.genreCovers(kind, pids: store.active.map(\.id), genre: g.name) }, key: g.id) { openColl = g }
-            }
-            ForEach(snap.cats) { c in
-                WordTile(title: c.name, sub: "catégorie · \(c.count) \(unit)" + (store.active.count > 1 ? " · " + (store.provider(c.pid)?.name ?? "") : ""),
-                         candidates: { await MediaStore.covers(kind, cat: c) }, key: c.id) { openCat = c }
-            }
+        let tabs = browseTabs
+        if !tabs.isEmpty || (!browseReady && !snap.newest.isEmpty) {
+            BrowseSection(kind: kind, tabs: tabs, openColl: { openColl = $0 }, openCat: { openCat = $0 }, openAll: { openTab = $0 }, openAZ: { showAZ = true })
         }
     }
 
@@ -619,7 +569,7 @@ struct MediaHomeView: View {
     private func load(_ key: String) async {
         let t0 = Date(), q0 = Database.queryCount
         let cached = HomeCache.map[key]
-        if let c = cached { snap = c; pickHero(c) }
+        if let c = cached { snap = c; browseReady = true; pickHero(c) }
         let k = kind, p = pids
         let twoWeeks = Int(Date().timeIntervalSince1970) - 14 * 86400
         // 253 : on repart de l'accueil déjà affiché (et non d'un accueil vide). Pendant le téléchargement des fiches,
@@ -671,9 +621,11 @@ struct MediaHomeView: View {
         guard !Task.isCancelled else { return }
         snap = s
         s.lics = await licences(k, p, top: s.top)
-        guard !Task.isCancelled else { return }
+        // calcul interrompu (fiches en cours de téléchargement) : on montre déjà les onglets prêts
+        guard !Task.isCancelled else { browseReady = true; return }
         HomeCache.map[key] = s
         snap = s
+        browseReady = true
         if Debug.demoServer != nil {
             let t2 = Date(), q2 = Database.queryCount
             await PerfLog.home(kind: k, first: t1.timeIntervalSince(t0), full: t2.timeIntervalSince(t0), q1: q1 - q0, q2: q2 - q0,
