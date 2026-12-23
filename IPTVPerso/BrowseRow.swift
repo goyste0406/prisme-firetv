@@ -75,7 +75,10 @@ struct BrowseSection: View {
     @ObservedObject private var ps = ProfileStore.shared
     @State private var tab = ""
     @State private var fromAZ = false
+    /// dernière tuile sélectionnée dans l'onglet ouvert : on y revient ; sinon la première (la plus populaire)
+    @State private var lastTile: String?
     @FocusState private var focus: String?
+    @FocusState private var tile: String?
     static let limit = 12
 
     private var key: String { ps.key("prisme.home.\(kind.rawValue).parcourir") }
@@ -100,10 +103,10 @@ struct BrowseSection: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 26) {
                         ForEach(cur.tiles.prefix(BrowseSection.limit)) { t in
-                            BrowseTileView(tile: t, kind: kind, openColl: openColl, openCat: openCat)
+                            BrowseTileView(tile: t, kind: kind, openColl: openColl, openCat: openCat).focused($tile, equals: t.id)
                         }
                         if cur.tiles.count > BrowseSection.limit {
-                            AllCard(count: cur.tiles.count, unit: cur.name.lowercased() == "mon fournisseur" ? "catégories" : cur.name.lowercased(), height: 180) { openAll(cur) }
+                            AllCard(count: cur.tiles.count, unit: cur.name.lowercased() == "mon fournisseur" ? "catégories" : cur.name.lowercased(), height: 180) { openAll(cur) }.focused($tile, equals: "tout")
                         }
                     }
                     .padding(.horizontal, 120).padding(.vertical, 26)
@@ -111,6 +114,8 @@ struct BrowseSection: View {
                 .id(cur.id)          // chaque onglet commence à sa première tuile
                 .scrollClipDisabled()
                 .focusSection()
+                .defaultFocus($tile, lastTile ?? cur.tiles.first?.id, priority: .userInitiated)
+                .onChange(of: tile) { _, t in if let t { lastTile = t } }
             } else {
                 // en préparation : la place est gardée, la page ne saute pas quand les tuiles arrivent
                 HStack(spacing: 26) {
@@ -136,6 +141,7 @@ struct BrowseSection: View {
     }
 
     private func choose(_ id: String) {
+        if id != cur?.id { lastTile = nil }
         tab = id
         UserDefaults.standard.set(id, forKey: key)
     }
