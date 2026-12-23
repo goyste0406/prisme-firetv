@@ -74,6 +74,7 @@ struct BrowseSection: View {
     let openAZ: () -> Void
     @ObservedObject private var ps = ProfileStore.shared
     @State private var tab = ""
+    @State private var fromAZ = false
     @FocusState private var focus: String?
     static let limit = 12
 
@@ -91,7 +92,7 @@ struct BrowseSection: View {
                             .focused($focus, equals: "bt-" + t.id)
                             .accessibilityIdentifier("parcourir-" + t.id)
                     }
-                    AZButton(action: openAZ)
+                    AZButton { fromAZ = true; openAZ() }.focused($focus, equals: "bt-az")
                 }
                 .padding(.horizontal, 120)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,6 +124,11 @@ struct BrowseSection: View {
             guard let f, f.hasPrefix("bt-"), let cur else { return }
             let id = String(f.dropFirst(3))
             guard id != cur.id else { return }
+            if id == "az" {      // pas un onglet : rien à ouvrir au passage ; au retour de la page « A à Z », on y reste
+                if old == nil && !fromAZ { focus = "bt-" + cur.id }
+                fromAZ = false
+                return
+            }
             // d'un onglet à l'autre : il s'ouvre tout de suite ; en arrivant d'ailleurs : retour sur celui qui est ouvert
             if old?.hasPrefix("bt-") == true { choose(id) } else { focus = "bt-" + cur.id }
         }

@@ -766,7 +766,7 @@ final class Visite: XCTestCase {
                 seen.append(t); Thread.sleep(forTimeInterval: 1.2); shot("P\(k)3-\(t)")
                 press(.down); shot("P\(k)3-\(t)-tuile")
                 XCTAssertTrue(onglet().isEmpty, "\(page) \(t) : « bas » n'atteint pas les tuiles")
-                press(.right, 3); press(.up)
+                press(.right, 3); press(.up); Thread.sleep(forTimeInterval: 0.6); shot("P\(k)3-\(t)-remonte")
                 XCTAssertEqual(onglet(), t, "\(page) : remonter doit revenir sur l'onglet ouvert")
                 press(.right)
             }

@@ -490,8 +490,12 @@ struct LicenceTile: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let img {
                         if c.logoIsIcon {
-                            Image(uiImage: img).resizable().scaledToFit().frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            // une icône seule ne se lit pas toujours : le nom reste à côté
+                            HStack(spacing: 12) {
+                                Image(uiImage: img).resizable().scaledToFit().frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                Text(c.name).font(P.font(28, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                            }
                         } else {
                             // logo dans ses couleurs d'origine ; un logo très sombre garde un halo clair discret pour rester lisible
                             Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: 230, maxHeight: 64, alignment: .leading)
@@ -510,6 +514,7 @@ struct LicenceTile: View {
             .foregroundStyle(.white)
         }
         .buttonStyle(TileStyle(radius: 20, zoom: 1.06))
+        .accessibilityLabel("\(c.name), \(c.count) \(unit)")
         .homeTileMenu(nil)
         .task(id: c.logo) {
             guard !c.logo.isEmpty else { return }
