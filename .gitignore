@@ -3,3 +3,5 @@
 tools/tmdb/cache/
 tools/maquette2/tmdb/
 __pycache__/
+tools/maquette3/gens.json
+tools/maquette3/titres.json
