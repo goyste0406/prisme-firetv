@@ -31,6 +31,8 @@ struct SearchView: View {
     @State private var alertTick = 0
     @State private var phone = false
     @ObservedObject private var nav = Nav.shared
+    /// la sélection est dans la barre du haut (l'icône du profil n'est pas suivie par nav.barFocused : on y vient par une autre)
+    @State private var inBar = Nav.shared.barFocused
 
     enum Sel: Equatable { case item(String), ch(LiveStore.Airing), actor(String) }
 
@@ -50,7 +52,7 @@ struct SearchView: View {
                     // invisible, « bas » depuis ces icônes ne faisait rien. Il n'existe que si la barre du haut est sélectionnée.
                     .background(alignment: .top) {
                         Color.clear.frame(maxWidth: .infinity).frame(height: 90)
-                            .focusable(nav.barFocused || focus == "k-relais")
+                            .focusable(inBar || focus == "k-relais")
                             .focused($focus, equals: "k-relais")
                             .accessibilityHidden(true)
                     }
@@ -74,10 +76,12 @@ struct SearchView: View {
         .fullScreenCover(isPresented: $phone) { PhoneRemoteSheet { phone = false } }
         .task(id: "\(q)|\(ready)") { await findMissing() }
         .onChange(of: native) { _, t in if !t.isEmpty { q = t } }
+        .onChange(of: nav.barFocused) { _, b in if b { inBar = true } }
         .onChange(of: focus) { old, f in
             if let f, f.hasPrefix("k-") || f.hasPrefix("srf-") { if f != "k-siri" { native = "" } }
             // en descendant de la barre du haut : le clavier, sur « a » (simulateur data-default)
             if f == "k-relais" { focus = "k-a"; return }
+            if f != nil, inBar { inBar = false }
             if old == nil, let f, f.hasPrefix("srf-") { focus = "k-a" }
         }
     }
