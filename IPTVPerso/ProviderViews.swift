@@ -189,7 +189,7 @@ struct ChannelClassView: View {
                             .buttonStyle(SettingRowStyle(radius: 18))
                         }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 26).padding(.vertical, 10)
                 }
                 .frame(maxHeight: 600)
                 .focusSection()

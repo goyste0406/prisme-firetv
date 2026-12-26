@@ -28,7 +28,7 @@ struct PrismeBackground: View {
     var body: some View {
         ZStack {
             P.room
-            if ruban { Ruban(.coin) }
+            if ruban { Ruban(.coin).offset(y: -40).opacity(0.5) }   // discret : il passe sous les icônes et l'heure
             if let tint { RadialGradient(colors: [tint.opacity(0.35), .clear], center: .topTrailing, startRadius: 0, endRadius: 1300) }
         }.ignoresSafeArea()
     }

@@ -253,7 +253,7 @@ struct TasteTestView: View {
                 }
                 .padding(.top, 30)
                 .focusSection()
-                Text("plutôt " + d.0.label.0 + " ou " + d.0.label.1 + " ?").font(P.font(22)).foregroundStyle(.white.opacity(0.55)).padding(.top, 10)
+                Text("plutôt " + d.0.label.0 + " ou " + d.0.label.1 + " ?").font(P.font(22)).foregroundStyle(.white.opacity(0.55)).padding(.top, 34)
                 Spacer(minLength: 10)
                 Button { answerDuel(-1) } label: { Text("Aucun des deux").font(P.font(28, .semibold)).frame(width: 368, height: 72) }
                     .buttonStyle(ChipGlassStyle()).focused($focus, equals: "none")

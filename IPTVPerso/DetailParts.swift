@@ -163,7 +163,9 @@ struct DetailBackdrop: View {
             Group {
                 LinearGradient(colors: [P.room.opacity(0.96), P.room.opacity(0.62), .clear], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(colors: [.black.opacity(0.35), .clear, P.room.opacity(0.85), P.room], startPoint: .top, endPoint: .bottom)
-                Ruban(.fiche).offset(y: 300).opacity(0.75)
+                // atténué à gauche, où se lisent les boutons, les filtres et les saisons
+                Ruban(.fiche).offset(y: 300).opacity(0.55)
+                    .mask { LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0.3), .init(color: .black, location: 0.75)], startPoint: .leading, endPoint: .trailing) }
             }.opacity(full ? 0 : (peek ? 0.25 : 1))
         }
         .frame(width: 1920, height: 1080)

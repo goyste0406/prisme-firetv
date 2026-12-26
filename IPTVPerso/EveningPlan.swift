@@ -51,7 +51,7 @@ struct EveningTimeline: View {
                     .frame(width: max(14, w * (X(p.end) - X(p.now))), height: 26).offset(x: w * X(p.now), y: 19)
                 Rectangle().fill(Color(red: 0.49, green: 0.83, blue: 0.99)).frame(width: 4, height: 60).offset(x: w * X(p.bed) - 2, y: 4)
                 // film court par rapport à la soirée : « maintenant » et « fin » se chevauchaient → un seul libellé
-                if X(p.end) - X(p.now) < 0.22 {
+                if X(p.end) - X(p.now) < 0.36 {
                     label("maintenant → fin " + EveningPlan.hm(p.end), X(p.now), w, color: .white.opacity(0.62))
                 } else {
                     label("maintenant", X(p.now), w, color: .white.opacity(0.62))
