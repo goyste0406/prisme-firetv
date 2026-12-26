@@ -437,7 +437,8 @@ struct LiveFrontView: View {
                 } label: {
                     if let h = head { headerLabel(h) } else if let a = soon.first { soonLabel(a) }
                 }
-                .buttonStyle(TextBlockStyle())
+                .buttonStyle(TextBlockStyle(zoom: 1))   // bloc très large : agrandi, ses coins arrondis étaient coupés par la page
+                .padding(.horizontal, 12)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()

@@ -56,12 +56,16 @@ struct WelcomeFlow: View {
             ForEach(Array(Self.langs.enumerated()), id: \.element.0) { i, l in
                 card("bl-\(i)", ["text.bubble", "captions.bubble", "leaf"][i], l.1, l.2) { var p = ps.me; p.lang = l.0; ps.update(p); go(1) }
             }
-        }.focusSection()
+        }
+        .fixedSize(horizontal: false, vertical: true)   // cartes à la hauteur du texte, sans déborder de l'écran
+        .focusSection()
     }
     private var qualCards: some View {
         HStack(spacing: 38) {
             ForEach(Self.quals, id: \.0) { q in card("bq-\(q.0)", ["sparkles.tv", "tv", "wifi"][q.0], q.1, q.2) { AppPrefs.set("maxQ", q.0); go(2) } }
-        }.focusSection()
+        }
+        .fixedSize(horizontal: false, vertical: true)   // cartes à la hauteur du texte, sans déborder de l'écran
+        .focusSection()
     }
     private var channels: some View {
         VStack(alignment: .leading, spacing: 18) {

@@ -575,14 +575,16 @@ struct FilmDetailView: View {
 
 /// Bloc de texte sélectionnable (résumé) : léger voile quand il est sélectionné.
 struct TextBlockStyle: ButtonStyle {
-    func makeBody(configuration c: Configuration) -> some View { Inner(c: c) }
+    var zoom: CGFloat = 1.01
+    func makeBody(configuration c: Configuration) -> some View { Inner(c: c, zoom: zoom) }
     private struct Inner: View {
         let c: ButtonStyleConfiguration
+        let zoom: CGFloat
         @Environment(\.isFocused) var f
         var body: some View {
             c.label.foregroundStyle(.white.opacity(f ? 1 : 0.85)).padding(.horizontal, 14)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(f ? 0.14 : 0)))
-                .scaleEffect(f ? 1.01 : 1).animation(.easeOut(duration: 0.15), value: f)
+                .scaleEffect(f ? zoom : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }
 }
