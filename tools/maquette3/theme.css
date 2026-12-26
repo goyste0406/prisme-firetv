@@ -80,3 +80,10 @@ header{align-items:center}header h1{font:300 30px var(--t);display:flex;gap:12px
 .ver{white-space:nowrap}#scr .sp.snd{box-shadow:0 0 0 2px #ffffff66}#scr .sp.foc{box-shadow:var(--lu)}.dly{font:300 44px var(--t)}
 /* menu de gauche : ouvert seulement quand la sélection y est (au doigt, il restait ouvert par-dessus les chaînes) */
 .side:not(:has(.foc)),.side:hover:not(:has(.foc)){width:84px;background:none}.side:not(:has(.foc)) em{display:none}
+/* sélection douce (par défaut) : contour clair et fin, lueur discrète ; les couleurs du logo restent au ruban et au logo. « .vif » = ancienne version */
+#scr:not(.vif){--lu:0 10px 30px #000000b3,0 0 22px #a9a3ff2e;--cl:linear-gradient(160deg,#f4f3fb,#b9b5d6)}
+#scr:not(.vif) .foc{background:linear-gradient(#15151f,#15151f) padding-box,var(--cl) border-box}
+#scr:not(.vif) :is(.btn,.chip,.tab,.gch).foc,#scr:not(.vif) :is(.kb,.az) span.foc{background:#eeedf6;color:#0b0b13;box-shadow:0 6px 22px #00000099}
+#scr:not(.vif) :is(.btn,.chip,.tab,.gch).foc :is(small,span,b,em){color:#0b0b13}
+#scr:not(.vif) :is(.pst,.lth,.lic,.sp)::before,#scr:not(.vif) .ep>div::before{background:var(--cl);padding:3px}
+#scr:not(.vif) .btn.pri:not(.foc){background:#ffffff24;border-color:transparent}

@@ -76,3 +76,7 @@ move = function (d) {
 const versContenu = () => { const e = entree(foci()); if (e) { S.foc = e.dataset.id; mark() } };
 const un0 = ACT.uni; ACT.uni = u => { un0(u); if (S.tab === "live") versContenu() };
 const gbN = goBack; goBack = function () { const c = cur1(); if (S.tab === "live" && !S.stack.length && S.uni && c && zoneOf(c) !== "bar") { S.uni = ""; S.foc = null; draw(); return versContenu() } gbN() }; ACT.back = () => goBack();
+
+/* couleur de la sélection : douce par défaut, colorée au choix */
+IDEAS.unshift({ id: "vif", th: 1, app: 1, on: 0, go: "th-films", g: "La sélection", t: "Sélection très colorée", d: "Éteint : un contour clair et discret. Allumé : la première version, aux couleurs du logo. Bascule pour comparer.", v: "" });
+const barN = bar; bar = function () { scr.classList.toggle("vif", !!on("vif")); return barN() };
