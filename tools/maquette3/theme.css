@@ -78,3 +78,5 @@ header{align-items:center}header h1{font:300 30px var(--t);display:flex;gap:12px
 .dt>div:not(.pan):not(.dp){display:grid;gap:13px}.det.im .cast{display:none}.det .syn{line-height:1.5}.hero .syn{max-width:560px}
 #bg.v-det .bk{-webkit-mask-image:linear-gradient(90deg,transparent 12%,#0004 40%,#000 76%),linear-gradient(#000 46%,transparent 94%);mask-image:linear-gradient(90deg,transparent 12%,#0004 40%,#000 76%),linear-gradient(#000 46%,transparent 94%)}
 .ver{white-space:nowrap}#scr .sp.snd{box-shadow:0 0 0 2px #ffffff66}#scr .sp.foc{box-shadow:var(--lu)}.dly{font:300 44px var(--t)}
+/* menu de gauche : ouvert seulement quand la sélection y est (au doigt, il restait ouvert par-dessus les chaînes) */
+.side:not(:has(.foc)),.side:hover:not(:has(.foc)){width:84px;background:none}.side:not(:has(.foc)) em{display:none}
