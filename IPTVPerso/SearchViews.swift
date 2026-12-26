@@ -46,6 +46,14 @@ struct SearchView: View {
                 midColumn.frame(width: 645)
                 Spacer().frame(width: 33)
                 preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // la loupe, les réglages et le profil sont au-dessus de l'aperçu, qui n'a aucune case : sans ce relais
+                    // invisible, « bas » depuis ces icônes ne faisait rien. Il n'existe que si la barre du haut est sélectionnée.
+                    .background(alignment: .top) {
+                        Color.clear.frame(maxWidth: .infinity).frame(height: 90)
+                            .focusable(nav.barFocused || focus == "k-relais")
+                            .focused($focus, equals: "k-relais")
+                            .accessibilityHidden(true)
+                    }
             }
             .padding(.leading, 84).padding(.trailing, 60).padding(.bottom, 36)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -69,6 +77,7 @@ struct SearchView: View {
         .onChange(of: focus) { old, f in
             if let f, f.hasPrefix("k-") || f.hasPrefix("srf-") { if f != "k-siri" { native = "" } }
             // en descendant de la barre du haut : le clavier, sur « a » (simulateur data-default)
+            if f == "k-relais" { focus = "k-a"; return }
             if old == nil, let f, f.hasPrefix("srf-") { focus = "k-a" }
         }
     }
@@ -124,10 +133,10 @@ struct SearchView: View {
             .overlay(
                 HStack(spacing: 9) { Image(systemName: "mic.fill"); Text("Siri") }
                     .font(P.font(22.5, .medium))
-                    .foregroundStyle(focus == "k-siri" ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white)
+                    .foregroundStyle(Color.white)
                     .allowsHitTesting(false)
             )
-            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(focus == "k-siri" ? Color.white : Color.white.opacity(0.07)))
+            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(P.sel(focus == "k-siri", Color.white.opacity(0.07))))
             .scaleEffect(focus == "k-siri" ? 1.12 : 1)
             .focused($focus, equals: "k-siri")
             .autocorrectionDisabled()

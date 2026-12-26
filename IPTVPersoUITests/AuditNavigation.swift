@@ -106,6 +106,16 @@ extension Visite {
             page("fiche film", ["-prisme.debug.open", "film:demo:1006"], rows: 9)
             page("fiche serie", ["-prisme.debug.open", "series:demo:2001"], rows: 9)
         } else {
+            // depuis les icônes à droite de la barre du haut, « bas » doit toujours entrer dans la page
+            for t in ["home", "films", "series", "live", "mine", "search", "settings"] {
+                relaunch(["-prisme.debug.tab", t], wait: 16)
+                for _ in 0..<3 where (scan().0?.f.minY ?? 999) > 100 { press(.up); settle() }
+                for _ in 0..<9 where !(scan().0?.label.hasPrefix("Profil ") ?? false) { press(.right); settle() }
+                let a = scan().0; press(.down); settle(); settle(); let b = scan().0
+                attach("ICONES \(t)", (a?.short ?? "(rien)") + " → " + (b?.short ?? "(rien)"))
+                XCTAssertTrue(a?.label.hasPrefix("Profil ") ?? false, "icône du profil atteinte (\(t)) : \(a?.short ?? "(rien)")")
+                XCTAssertTrue((b?.f.minY ?? 0) > 100, "« bas » depuis les icônes (\(t)) : \(b?.short ?? "(rien)")")
+            }
             page("tv", ["-prisme.debug.tab", "live"], wait: 24)
             page("ma liste", ["-prisme.debug.tab", "mine"])
             page("recherche", ["-prisme.debug.tab", "search"], rows: 8, rights: 4)
