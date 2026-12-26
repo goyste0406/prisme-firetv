@@ -448,7 +448,7 @@ struct MediaHomeView: View {
             GlassBand(head: {
                 HStack(spacing: 16) {
                     Image(systemName: "moon").font(P.font(28, .semibold))
-                    Text("Ce soir ?").font(P.font(33, .bold))
+                    Text("Ce soir ?").font(P.outfit(37, .light))
                     Text("\(L.count) \(unit) · il est " + Fmt.hm(Date())).font(P.font(19)).foregroundStyle(P.faint)
                     // simulateur : les choix suivent le titre (durée, envie, avec qui, surprends-moi)
                     HStack(spacing: 14) {
@@ -880,7 +880,7 @@ struct HeroView: View {
             if let t = trailerLayer { t }
             LinearGradient(colors: [P.room.opacity(0.92), P.room.opacity(0.5), .clear], startPoint: .leading, endPoint: .trailing)
             LinearGradient(colors: [.black.opacity(0.6), .clear, .clear, P.room], startPoint: .top, endPoint: .bottom)
-            Ruban(.une).offset(y: 120)
+            Ruban(.une).offset(y: 285)
             content
                 .padding(.leading, 120).padding(.trailing, 120)
                 // toute la largeur sous la barre : en descendant depuis n'importe quel onglet, on arrive sur le bouton.

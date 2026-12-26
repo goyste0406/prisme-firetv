@@ -296,11 +296,11 @@ struct TopBar: View {
             HStack(alignment: .top) {
                 Brand(name: false, height: 58).padding(.top, 13)
                 Spacer()
-                VStack(alignment: .trailing, spacing: 8) { Clock().padding(.top, 16) }   // 253 : l'avancement de l'import est dans l'anneau
+                VStack(alignment: .trailing, spacing: 8) { Clock().padding(.top, 22) }   // 253 : l'avancement de l'import est dans l'anneau
             }
             .padding(.horizontal, 84)
             .frame(maxWidth: .infinity)
-            .frame(height: 140)
+            .frame(height: 140, alignment: .top)
             .padding(.top, 39)
             .allowsHitTesting(false)
         }

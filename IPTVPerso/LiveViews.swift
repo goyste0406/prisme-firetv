@@ -53,7 +53,8 @@ struct LiveHomeView: View {
             }
             .padding(.leading, 60).padding(.trailing, 40)
         }
-        .background(alignment: .top) { if section == "home" { Ruban(.une).offset(y: -170).opacity(0.85).ignoresSafeArea() } }
+        .background(alignment: .top) { if section == "home" { Ruban(.une).offset(y: -170).opacity(0.85)
+            .mask { LinearGradient(stops: [.init(color: .black.opacity(0.18), location: 0.1), .init(color: .black, location: 0.5)], startPoint: .leading, endPoint: .trailing) }.ignoresSafeArea() } }
         .background {
             // simulateur #lbgv : aperçu vidéo muet de la chaîne de l'en-tête, coupé avant chaque lecture
             if section == "home", playing == nil, replay == nil, guide == nil, askStart == nil, askSource == nil,

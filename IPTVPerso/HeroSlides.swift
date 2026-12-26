@@ -389,7 +389,7 @@ struct PanelHeroView: View {
             if let t = trailerLayer { t }
             LinearGradient(colors: [P.room.opacity(0.95), P.room.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)
             LinearGradient(colors: [.black.opacity(0.6), .clear, .clear, P.room], startPoint: .top, endPoint: .bottom)
-            Ruban(.une).offset(y: 120)
+            Ruban(.une).offset(y: 285)
             VStack(alignment: .leading, spacing: 16) {
                 SlideTag(text: s.tag, k: s.k)
                 Text(s.title).font(s.soon != nil ? TitleFace.bebas.font(110) : P.outfit(93, .light))

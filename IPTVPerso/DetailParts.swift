@@ -163,7 +163,7 @@ struct DetailBackdrop: View {
             Group {
                 LinearGradient(colors: [P.room.opacity(0.96), P.room.opacity(0.62), .clear], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(colors: [.black.opacity(0.35), .clear, P.room.opacity(0.85), P.room], startPoint: .top, endPoint: .bottom)
-                Ruban(.fiche).offset(y: 200)
+                Ruban(.fiche).offset(y: 300).opacity(0.75)
             }.opacity(full ? 0 : (peek ? 0.25 : 1))
         }
         .frame(width: 1920, height: 1080)

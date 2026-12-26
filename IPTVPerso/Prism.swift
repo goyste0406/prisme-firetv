@@ -42,7 +42,8 @@ struct Ruban: View {
     let forme: Forme
     init(_ f: Forme) { forme = f }
     var body: some View {
-        Image("Ruban-" + forme.rawValue).resizable().frame(width: 1920, height: 1080)
+        // posé par-dessus une couche vide : le ruban ne change jamais la taille ni la place de ce qui l'entoure
+        Color.clear.overlay(alignment: .top) { Image("Ruban-" + forme.rawValue).resizable().frame(width: 1920, height: 1080) }
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
