@@ -1044,6 +1044,7 @@ struct PlayLabel: View {
                 Text(title).font(P.font(30, .bold))
                 if let sub { Text(sub).font(P.font(16, .semibold)).tracking(0.8).opacity(0.6) }
             }
+            .lineLimit(1)
         }
     }
 }
@@ -1174,7 +1175,7 @@ struct PosterTile: View {
                     .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
             if !bare, let n = newLabel {
-                Text(n).font(P.font(15, .heavy)).tracking(0.9).foregroundStyle(.white).lineLimit(1)
+                Text(n).font(P.font(15, .heavy)).tracking(0.9).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
                     .padding(.vertical, 7).frame(maxWidth: .infinity)
                     .background(Color(red: 0.04, green: 0.52, blue: 1))
                     .shadow(color: .black.opacity(0.35), radius: 5, y: 2)

@@ -239,24 +239,25 @@ struct FilmDetailView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 16) {
             Button { play(from: resumeAt ?? 0) } label: {
-                if let r = resumeAt {
+                Group { if let r = resumeAt {
                     PlayLabel(title: "Reprendre", sub: minutes > 0 ? "RESTE " + runtimeText(max(1, (minutes * 60 - Int(r)) / 60)).uppercased() : nil)
                 } else {
                     PlayLabel(title: "Lecture", sub: minutes > 0 ? "FINIT À " + Fmt.hm(Date().addingTimeInterval(Double(minutes * 60))) : nil)
-                }
+                } }
+                .fixedSize()   // jamais coupé, même avec tous les boutons de la rangée
             }
             .buttonStyle(FicheButtonStyle(prim: true))
             .focused($playFocused)
             .opacity(peek ? 0.22 : 1)
             if resumeAt != nil {
-                Button { play(from: 0) } label: { Label("Début", systemImage: "gobackward").font(P.font(30, .semibold)) }
-                    .buttonStyle(FicheButtonStyle()).opacity(peek ? 0.22 : 1)
+                Button { play(from: 0) } label: { Image(systemName: "gobackward").font(P.font(30, .semibold)) }
+                    .buttonStyle(FicheButtonStyle(square: true)).accessibilityLabel("Début").opacity(peek ? 0.22 : 1)
             }
             if resumeAt == nil, plan?.needSplit == true {
                 // le film finit trop tard pour le profil actif : le couper en deux soirées
-                Button { splitOpen = true } label: { Label("En 2 soirées", systemImage: "moon").font(P.font(30, .semibold)) }
+                Button { splitOpen = true } label: { Label("En 2 soirées", systemImage: "moon").font(P.font(30, .semibold)).lineLimit(1).minimumScaleFactor(0.7) }
                     .buttonStyle(FicheButtonStyle()).opacity(peek ? 0.22 : 1).focused($splitFocused)
             }
             Button { watch.toggleFavorite(item.id, item: item, from: "depuis sa fiche") } label: {

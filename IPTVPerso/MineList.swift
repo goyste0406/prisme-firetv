@@ -112,7 +112,7 @@ struct MineView: View {
         ZStack {
             BarScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    TopBar(claimFocus: true).id(BarScrollView<EmptyView>.top)
+                    TopBar(claimFocus: true).padding(.horizontal, -84).id(BarScrollView<EmptyView>.top)   // même place que sur les autres pages
                     HStack(spacing: 9) {
                         tabChip("list", "Ma liste")
                         tabChip("week", "Ma semaine")
