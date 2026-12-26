@@ -142,9 +142,10 @@ struct ProfileDetail: View {
                 .focused($focus, equals: "name")
                 .onSubmit { var x = p; let n = name.trimmingCharacters(in: .whitespaces); if !n.isEmpty { x.name = String(n.prefix(20)); ps.update(x) } }
         }
-        .foregroundStyle(nf ? Color.black : Color.white)
+        .foregroundStyle(Color.white)
         .padding(.horizontal, 24).frame(height: 108)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(nf ? Color.white : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(P.rowSel(nf, Color.clear)))
+        .lightRing(nf, 22)
         .scaleEffect(nf ? 1.015 : 1).shadow(color: .black.opacity(nf ? 0.4 : 0), radius: 18, y: 10)
         .animation(.easeOut(duration: 0.15), value: nf)
         .onChange(of: focus) { _, f in if f == "name" { desc = "OK pour changer le nom avec le clavier à l'écran (ou celui de l'iPhone)." } }
@@ -283,9 +284,10 @@ struct SettingRowStyle: ButtonStyle {
         let radius: CGFloat
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white).environment(\.colorScheme, f ? .light : .dark)
+            c.label.foregroundStyle(Color.white).environment(\.colorScheme, .dark)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(f ? Color.white : Color.clear))
+                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(P.rowSel(f, Color.clear)))
+                .lightRing(f, radius)
                 .scaleEffect(f ? 1.015 : 1).shadow(color: .black.opacity(f ? 0.4 : 0), radius: 18, y: 10)
                 .animation(.easeOut(duration: 0.15), value: f)
         }
@@ -297,7 +299,7 @@ struct Switch: View {
     let on: Bool
     var body: some View {
         ZStack(alignment: on ? .trailing : .leading) {
-            Capsule().fill(on ? Color(red: 0.2, green: 0.78, blue: 0.35) : Color.gray.opacity(0.45)).frame(width: 75, height: 45)
+            Capsule().fill(P.sel(on, Color.white.opacity(0.17))).frame(width: 75, height: 45)
             Circle().fill(.white).frame(width: 37, height: 37).padding(4)
         }
         .animation(.easeOut(duration: 0.15), value: on)
@@ -367,8 +369,8 @@ struct ChipGlassStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
-                .background(f ? Color.white : Color(red: 10 / 255, green: 11 / 255, blue: 15 / 255).opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            c.label.foregroundStyle(Color.white)
+                .background(P.sel(f, Color(red: 10 / 255, green: 11 / 255, blue: 15 / 255).opacity(0.6)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(f ? 0 : 0.2), lineWidth: 1.5))
                 .scaleEffect(f ? 1.06 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
@@ -395,7 +397,7 @@ struct ProfilePickerModal: View {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
                 Text("QUI REGARDE ?").font(P.font(21, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
-                Text(duoMode ? "Avec qui regardes-tu ?" : "Choisis un profil").font(P.font(42, .bold)).padding(.bottom, 14)
+                Text(duoMode ? "Avec qui regardes-tu ?" : "Choisis un profil").font(P.outfit(42, .light)).padding(.bottom, 14)
                 // jusqu'à 6 profils + Invité + Ajouter : liste qui défile dans un cadre de hauteur fixe (simulateur),
                 // coupée au bord (sur Apple TV une zone de défilement ne coupe pas ce qui dépasse)
                 ScrollView {
@@ -492,9 +494,10 @@ struct PickRowStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
+            c.label.foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(f ? Color.white : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background(P.rowSel(f, Color.white.opacity(0.06)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .lightRing(f, 22)
                 .scaleEffect(f ? 1.02 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }
@@ -528,7 +531,7 @@ struct WhoIsWatchingScreen: View {
                 .animation(.easeInOut(duration: 0.5), value: focusedID)
             VStack(spacing: 0) {
                 VStack(spacing: 14) {
-                    Text(duoStep == 1 ? "À deux · qui es-tu ?" : duoStep == 2 ? "À deux · avec qui ?" : !moved && countdown > 0 ? "\(hello) \(ps.profile(guess)?.name ?? "") ?" : "Qui regarde ?").font(P.font(72, .bold))
+                    Text(duoStep == 1 ? "À deux · qui es-tu ?" : duoStep == 2 ? "À deux · avec qui ?" : !moved && countdown > 0 ? "\(hello) \(ps.profile(guess)?.name ?? "") ?" : "Qui regarde ?").font(P.outfit(72, .light))
                     Text(duoStep > 0 ? "OK pour choisir · Retour pour annuler"
                          : !moved && countdown > 0 ? "prisme t'ouvre ton profil dans \(countdown) s · choisis-en un autre si ce n'est pas toi"
                          : "OK pour choisir · ▶︎ pour reprendre directement · maintiens pour modifier").font(P.font(28)).foregroundStyle(.white.opacity(0.75))
@@ -724,7 +727,7 @@ struct WhoStyle: ButtonStyle {
         @Environment(\.isFocused) var f
         var body: some View {
             c.label.foregroundStyle(.white)
-                .overlay(alignment: .top) { Circle().stroke(Color.white, lineWidth: f && ring ? 8 : 0).frame(width: size + 16, height: size + 16).offset(y: -8) }
+                .overlay(alignment: .top) { Circle().stroke(P.spectrum, lineWidth: f && ring ? 8 : 0).frame(width: size + 16, height: size + 16).offset(y: -8) }
                 .scaleEffect(f ? 1.08 : (c.isPressed ? 0.96 : 1))
                 .shadow(color: .black.opacity(f ? 0.5 : 0), radius: 24, y: 12)
                 .animation(.easeOut(duration: 0.18), value: f)

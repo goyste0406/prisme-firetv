@@ -53,6 +53,7 @@ struct LiveHomeView: View {
             }
             .padding(.leading, 60).padding(.trailing, 40)
         }
+        .background(alignment: .top) { if section == "home" { Ruban(.une).offset(y: -170).opacity(0.85).ignoresSafeArea() } }
         .background {
             // simulateur #lbgv : aperçu vidéo muet de la chaîne de l'en-tête, coupé avant chaque lecture
             if section == "home", playing == nil, replay == nil, guide == nil, askStart == nil, askSource == nil,
@@ -183,8 +184,9 @@ struct RailStyle: ButtonStyle {
         let selected: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : (selected ? Color.white : Color.white.opacity(0.62)))
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(f ? Color.white : (selected ? Color.white.opacity(0.16) : .clear)))
+            c.label.foregroundStyle(f ? Color.white : (selected ? Color.white : Color.white.opacity(0.62)))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(P.rowSel(f, (selected ? Color.white.opacity(0.16) : .clear))))
+                .lightRing(f, 18)
                 .scaleEffect(f ? 1.1 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }
@@ -447,7 +449,7 @@ struct LiveFrontView: View {
                     Text("À VENIR").font(P.font(18, .heavy)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).background(Color(red: 0.04, green: 0.52, blue: 1), in: RoundedRectangle(cornerRadius: 8))
                     Text(headKicker(a.ch)).font(P.font(20, .bold)).tracking(1.5).opacity(0.75)
                 }
-                Text(a.p.title).font(P.font(54, .bold)).lineLimit(1)
+                Text(a.p.title).font(P.outfit(54, .light)).lineLimit(1)
                 Text(Fmt.hm(a.p.startDate) + " – " + Fmt.hm(a.p.stopDate) + " · dans " + runtimeText(max(1, Int(a.p.startDate.timeIntervalSinceNow / 60))) + sourcesText(a.ch))
                     .font(P.font(22)).opacity(0.75).lineLimit(1)
             }
@@ -483,7 +485,7 @@ struct LiveFrontView: View {
                 if headNow != nil { LiveBadge() } else { LiveBadge(text: "DERNIÈRE CHAÎNE") }
                 Text(headKicker(ch)).font(P.font(20, .bold)).tracking(1.5).opacity(0.75)
             }
-            Text(headNow?.title ?? ChannelTools.clean(ch.name)).font(P.font(54, .bold)).lineLimit(1)
+            Text(headNow?.title ?? ChannelTools.clean(ch.name)).font(P.outfit(54, .light)).lineLimit(1)
             if let p = headNow {
                 Text(headerLine(p, ch)).font(P.font(22)).opacity(0.75).lineLimit(1)
                 ProgressLine(value: p.progress()).frame(width: 620, height: 6)
@@ -498,12 +500,12 @@ struct LiveFrontView: View {
 /// Barre de progression rouge (programme en direct).
 struct ProgressLine: View {
     let value: Double
-    var color: Color = P.live
+    var color: Color? = nil
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.22))
-                Capsule().fill(color).frame(width: g.size.width * max(0, min(1, value)))
+                Capsule().fill(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(P.spectrum)).frame(width: g.size.width * max(0, min(1, value)))
             }
         }
     }
@@ -569,7 +571,7 @@ struct DeckLayer: View {
         // sélectionné : l2 = (20, −16), l3 = (38, −30). Ici à l'échelle de la carte de 300 pt.
         let k: CGFloat = ChannelCard.size.width / 220
         let off: CGSize = depth == 1 ? (open ? CGSize(width: 20, height: -16) : CGSize(width: 9, height: -9)) : (open ? CGSize(width: 38, height: -30) : CGSize(width: 18, height: -18))
-        LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.44), Color(hue: hue, saturation: 0.5, brightness: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        CardTint(hue: hue)
             .overlay(Color.black.opacity(depth == 1 ? 0.5 : 0.68))
             .frame(width: ChannelCard.size.width, height: ChannelCard.size.height)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -635,7 +637,7 @@ struct ChannelFan: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 18) {
                     Image(systemName: icon).font(P.font(40, .regular))
-                    Text(title).font(P.font(45, .bold))
+                    Text(title).font(P.outfit(45, .light))
                     Text(title == "Reprendre" ? "tes dernières chaînes · reprise sur la même source, sans question" : "\(channels.count) en direct")
                         .font(P.font(21, .medium)).foregroundStyle(.white.opacity(0.55))
                 }
@@ -696,7 +698,7 @@ struct FanCard: View {
         VStack(alignment: .leading, spacing: 2) {
             Button(action: action) {
                 ZStack(alignment: .topLeading) {
-                    LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.44), Color(hue: hue, saturation: 0.5, brightness: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    CardTint(hue: hue)
                     ProgramImage(ch: ch, p: now)
                     Text((now?.title ?? name).uppercased()).font(P.font(34, .heavy)).foregroundStyle(.white.opacity(0.16))
                         .lineLimit(3).minimumScaleFactor(0.7)
@@ -715,7 +717,7 @@ struct FanCard: View {
                 }
                 .frame(width: FanCard.thumb.width, height: FanCard.thumb.height)
             }
-            .buttonStyle(TileStyle(radius: 21, zoom: 1.08))
+            .buttonStyle(TileStyle(radius: 21, zoom: 1.08, vif: true))
             .focused($focused)
             Group {
                 Text(now?.title ?? "Programme non communiqué").font(P.font(23, .semibold)).lineLimit(1).padding(.top, 12)
@@ -750,7 +752,7 @@ struct SoonCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: action) {
                 ZStack(alignment: .topLeading) {
-                    LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.4), Color(hue: hue, saturation: 0.5, brightness: 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    CardTint(hue: hue)
                     ProgramImage(ch: a.ch, p: a.p)
                     Text(a.p.title.uppercased()).font(P.font(26, .heavy)).foregroundStyle(.white.opacity(0.22)).lineLimit(2)
                         .padding(.horizontal, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -763,7 +765,7 @@ struct SoonCard: View {
                 }
                 .frame(width: ChannelCard.size.width, height: ChannelCard.size.height)
             }
-            .buttonStyle(TileStyle(radius: 18, zoom: 1.06))
+            .buttonStyle(TileStyle(radius: 18, zoom: 1.06, vif: true))
             Text(a.p.title).font(P.font(21, .bold)).lineLimit(1).frame(width: ChannelCard.size.width, alignment: .leading)
             Text(name + " · dans " + runtimeText(max(1, Int(a.p.startDate.timeIntervalSinceNow / 60)))).font(P.font(17)).foregroundStyle(P.dim).lineLimit(1)
         }
@@ -901,7 +903,7 @@ struct ChannelGrid: View {
             HStack(alignment: .center, spacing: 18) {
                 VStack(alignment: .leading, spacing: 8) {
                     if loaded { Text("\(channels.count) CHAÎNE\(channels.count > 1 ? "S" : "")").font(P.font(19, .bold)).tracking(1.5).foregroundStyle(P.dim) }
-                    Text(title).font(P.font(48, .bold)).lineLimit(1)
+                    Text(title).font(P.outfit(48, .light)).lineLimit(1)
                 }
                 Spacer()
                 if let guide, !channels.isEmpty {
@@ -946,8 +948,9 @@ struct SideStyle: ButtonStyle {
         let selected: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : (selected ? Color.white : Color.white.opacity(0.75)))
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(f ? Color.white : (selected ? Color.white.opacity(0.16) : .clear)))
+            c.label.foregroundStyle(f ? Color.white : (selected ? Color.white : Color.white.opacity(0.75)))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(P.rowSel(f, (selected ? Color.white.opacity(0.16) : .clear))))
+                .lightRing(f, 18)
                 .scaleEffect(f ? 1.04 : 1).shadow(color: .black.opacity(f ? 0.4 : 0), radius: 14, y: 8)
                 .animation(.easeOut(duration: 0.15), value: f)
         }
@@ -998,7 +1001,7 @@ struct ChannelCard: View {
         let hue = P.hue(name)
         Button(action: action) {
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.44), Color(hue: hue, saturation: 0.5, brightness: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                CardTint(hue: hue)
                 // 1.7.1 : l'image du programme en cours quand on en a une (guide, xmltvfr.fr ou TMDB)
                 // chaque couche a la taille exacte de la carte : une image ou un titre plus large décalait tout le contenu
                 // vers la gauche (texte coupé au bord : « nterstellar », « rance 3 »)
@@ -1027,7 +1030,7 @@ struct ChannelCard: View {
             }
             .frame(width: ChannelCard.size.width, height: ChannelCard.size.height)
         }
-        .buttonStyle(TileStyle(radius: 18, zoom: 1.07))
+        .buttonStyle(TileStyle(radius: 18, zoom: 1.07, vif: true))
         .modifier(CardFocus(tag: focusTag, own: $focused))
         .onChange(of: focused) { _, f in onFocus?(f) }
         .task(id: ch.id) { let r = await LiveStore.nowNext(ch); now = r.0; next = r.1 }
@@ -1090,7 +1093,7 @@ struct GuideView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("GUIDE DES PROGRAMMES").font(P.font(19, .bold)).tracking(2).foregroundStyle(P.faint)
-                    Text(title).font(P.font(46, .bold))
+                    Text(title).font(P.outfit(46, .light))
                 }
                 Spacer()
                 Button { start = start.addingTimeInterval(-3600) } label: { Image(systemName: "chevron.left").font(P.font(24, .bold)) }.buttonStyle(GlassStyle(radius: 16, minH: 64))

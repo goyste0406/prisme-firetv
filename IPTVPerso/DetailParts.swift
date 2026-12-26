@@ -163,6 +163,7 @@ struct DetailBackdrop: View {
             Group {
                 LinearGradient(colors: [P.room.opacity(0.96), P.room.opacity(0.62), .clear], startPoint: .leading, endPoint: .trailing)
                 LinearGradient(colors: [.black.opacity(0.35), .clear, P.room.opacity(0.85), P.room], startPoint: .top, endPoint: .bottom)
+                Ruban(.fiche).offset(y: 200)
             }.opacity(full ? 0 : (peek ? 0.25 : 1))
         }
         .frame(width: 1920, height: 1080)
@@ -345,11 +346,12 @@ struct FicheButtonStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
             c.label
-                .foregroundStyle(prim || f ? Color.black : Color.white)
+                .foregroundStyle(Color.white)
                 .padding(.horizontal, square ? 0 : (pad ?? (prim ? 44 : 36)))
                 .frame(width: square ? 81 : nil, height: 81)
-                .background(prim || f ? Color.white : Color(red: 20 / 255, green: 22 / 255, blue: 28 / 255).opacity(0.62), in: shape)
-                .overlay(shape.stroke(Color.white.opacity(prim || f ? 0 : 0.18), lineWidth: 1.5))
+                .background(P.sel(f, prim ? P.row : Color(red: 20 / 255, green: 22 / 255, blue: 28 / 255).opacity(0.62)), in: shape)
+                .overlay(shape.strokeBorder(prim ? AnyShapeStyle(P.spectrum) : AnyShapeStyle(Color.white.opacity(f ? 0 : 0.18)), lineWidth: prim ? 3.5 : 1.5))
+                .shadow(color: P.glow.opacity(f ? 0.55 : 0), radius: 26)
                 .overlay(
                     RoundedRectangle(cornerRadius: 38, style: .continuous).stroke(Color.white.opacity(pulse ? (ring ? 0.3 : 0.55) : 0), lineWidth: 3)
                         .padding(ring ? -17 : -10)
@@ -435,7 +437,7 @@ struct VersionsModal: View {
             Color.black.opacity(0.5).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 11) {
                 Text("\(versions.count) SOURCES · CHOISIS LA VERSION").font(P.font(24, .bold)).tracking(3.4).foregroundStyle(.white.opacity(0.7))
-                Text(title).font(P.font(54, .bold)).lineLimit(1).minimumScaleFactor(0.6).padding(.bottom, 14)
+                Text(title).font(P.outfit(54, .light)).lineLimit(1).minimumScaleFactor(0.6).padding(.bottom, 14)
                 ScrollView {
                     VStack(spacing: 11) {
                         ForEach(versions) { v in
@@ -520,9 +522,10 @@ struct SourceRowStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
+            c.label.foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(f ? Color.white : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .background(P.rowSel(f, Color.white.opacity(0.07)), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .lightRing(f, 30)
                 .scaleEffect(f ? 1.03 : 1).animation(.easeOut(duration: 0.16), value: f)
         }
     }
@@ -720,8 +723,9 @@ struct WhereCardStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : P.ink)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.07)))
+            c.label.foregroundStyle(f ? Color.white : P.ink)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(P.rowSel(f, Color.white.opacity(0.07))))
+                .lightRing(f, 20)
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(f ? 0 : 0.12), lineWidth: 1.5))
                 .scaleEffect(f ? 1.04 : 1).shadow(color: .black.opacity(f ? 0.45 : 0), radius: 18, y: 10)
                 .animation(.easeOut(duration: 0.15), value: f)

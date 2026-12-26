@@ -89,18 +89,18 @@ struct LoadRingButton: View {
                 nav.tab = .settings
             } label: {
                 ZStack {
-                    Circle().stroke((f ? Color.black : Color.white).opacity(0.18), lineWidth: 4.5)
+                    Circle().stroke(Color.white.opacity(0.18), lineWidth: 4.5)
                     Circle().trim(from: 0, to: fraction)
-                        .stroke(ring.mode == .done ? Color(hex: "#22c55e") : Color(hex: f ? "#0a84ff" : "#7dd3fc"), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                        .stroke(ring.mode == .done ? Color(hex: "#22c55e") : Color(hex: f ? "#ffffff" : "#7dd3fc"), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.6), value: fraction)
                     // simulateur .fcn : 13 px pour ⏸ / ✓, 11 px pour un pourcentage (× 1,5 sur la TV)
                     Text(label).font(P.font(label.first?.isNumber == true ? 16.5 : 19.5, .heavy)).monospacedDigit()
-                        .foregroundStyle(f ? Color.black : Color.white)
+                        .foregroundStyle(Color.white)
                 }
                 .frame(width: 54, height: 54)
                 .frame(width: 69, height: 69)
-                .background(Circle().fill(f ? Color.white : .clear))
+                .background(Circle().fill(P.sel(f, .clear)))
                 .scaleEffect(f ? 1.08 : 1)
                 .animation(.easeOut(duration: 0.18), value: f)
             }

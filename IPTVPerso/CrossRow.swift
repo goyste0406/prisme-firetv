@@ -148,9 +148,9 @@ struct XModeStyle: ButtonStyle {
         let selected: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.font(P.font(21, .semibold)).foregroundStyle(f ? Color.black : .white)
+            c.label.font(P.font(21, .semibold)).foregroundStyle(Color.white)
                 .padding(.horizontal, 24).frame(height: 57)
-                .background(Capsule().fill(f ? Color.white : Color.white.opacity(selected ? 0.2 : 0.07)))
+                .background(Capsule().fill(P.sel(f, Color.white.opacity(selected ? 0.2 : 0.07))))
                 .overlay(Capsule().stroke(Color.white.opacity(f ? 0 : (selected ? 0.35 : 0.12)), lineWidth: 1.5))
                 .scaleEffect(f ? 1.05 : (c.isPressed ? 0.97 : 1))
                 .animation(.easeOut(duration: 0.15), value: f)
@@ -181,7 +181,7 @@ struct CrossInfo: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18) {
                 Text("TMDB × " + names.joined(separator: " + ").uppercased()).font(P.font(19, .bold)).tracking(2.4).foregroundStyle(.white.opacity(0.6))
-                Text("Comment prisme choisit").font(P.font(42, .bold))
+                Text("Comment prisme choisit").font(P.outfit(42, .light))
                 HStack(alignment: .top, spacing: 60) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("TON PROFIL").font(P.font(17, .bold)).tracking(2).foregroundStyle(.white.opacity(0.55))

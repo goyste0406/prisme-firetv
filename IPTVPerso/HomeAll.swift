@@ -49,8 +49,9 @@ struct HomeAllView: View {
                     .frame(maxWidth: .infinity).frame(height: 400).clipped().opacity(0.4)
             }
             LinearGradient(colors: [.clear, P.room.opacity(0.95)], startPoint: .top, endPoint: .bottom).frame(height: 400)
+            Ruban(.une).offset(y: 300).frame(width: 1920, height: 400, alignment: .bottom)
             VStack(alignment: .leading, spacing: 8) {
-                Text(hello).font(P.font(54, .bold)).accessibilityIdentifier("accueil-bonjour")
+                Text(hello).font(P.outfit(54, .light)).accessibilityIdentifier("accueil-bonjour")
                 Text(d.sub).font(P.font(25)).foregroundStyle(P.dim)
             }
             .padding(.horizontal, 120).padding(.bottom, 10)

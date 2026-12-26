@@ -3,8 +3,8 @@ import UIKit
 
 /// Apparence de prisme, reprise du simulateur (1280×720 → ×1,5 sur l'Apple TV en 1920×1080).
 enum P {
-    static let room = Color(red: 0x0b / 255, green: 0x0c / 255, blue: 0x10 / 255)
-    static let room2 = Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x1d / 255)
+    static let room = Color(red: 2 / 255, green: 2 / 255, blue: 5 / 255)
+    static let room2 = Color(red: 8 / 255, green: 8 / 255, blue: 15 / 255)
     static let ink = Color(red: 0xee / 255, green: 0xf0 / 255, blue: 0xf5 / 255)
     static let dim = Color.white.opacity(0.62)
     static let faint = Color.white.opacity(0.42)
@@ -12,7 +12,7 @@ enum P {
     static let live = Color(red: 1, green: 0.23, blue: 0.19)
     static let gold = Color(red: 1, green: 0.84, blue: 0.40)
     static let chip = Color(red: 0.36, green: 0.40, blue: 0.85)
-    static let glass = Color(red: 40 / 255, green: 40 / 255, blue: 48 / 255).opacity(0.55)
+    static let glass = Color(red: 10 / 255, green: 10 / 255, blue: 19 / 255).opacity(0.72)
     static let line = Color.white.opacity(0.10)
     static let prism = AngularGradient(colors: [Color(red: 1, green: 0.22, blue: 0.37), Color(red: 1, green: 0.62, blue: 0.04), Color(red: 0.19, green: 0.82, blue: 0.35),
                                                 Color(red: 0.04, green: 0.52, blue: 1), Color(red: 0.75, green: 0.35, blue: 0.95), Color(red: 1, green: 0.22, blue: 0.37)], center: .center, angle: .degrees(200))
@@ -24,9 +24,11 @@ enum P {
 /// Fond de toutes les pages : dégradé sombre, teinté par l'affiche en cours.
 struct PrismeBackground: View {
     var tint: Color? = nil
+    var ruban = true
     var body: some View {
         ZStack {
-            RadialGradient(colors: [P.room2, P.room], center: .top, startRadius: 0, endRadius: 1400)
+            P.room
+            if ruban { Ruban(.coin) }
             if let tint { RadialGradient(colors: [tint.opacity(0.35), .clear], center: .topTrailing, startRadius: 0, endRadius: 1300) }
         }.ignoresSafeArea()
     }
@@ -56,8 +58,9 @@ struct FocusReader<Content: View>: View {
 struct PrimaryStyle: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
-            c.label.foregroundStyle(.black).padding(.horizontal, 40).frame(minHeight: 84)
-                .background(Color.white.opacity(f ? 1 : 0.86), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            c.label.foregroundStyle(.white).padding(.horizontal, 40).frame(minHeight: 84)
+                .background(P.sel(f, P.row), in: RoundedRectangle(cornerRadius: 42, style: .continuous))
+                .lightRing(true, 42, width: 3.5)
                 .scaleEffect(f ? 1.07 : (c.isPressed ? 0.97 : 1)).shadow(color: .black.opacity(f ? 0.5 : 0), radius: 22, y: 12)
                 .animation(.easeOut(duration: 0.18), value: f)
         }
@@ -71,9 +74,9 @@ struct GlassStyle: ButtonStyle {
     var on = false
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
-            c.label.foregroundStyle(f ? Color.black : P.ink).padding(.horizontal, 32).frame(minHeight: minH)
+            c.label.foregroundStyle(f ? Color.white : P.ink).padding(.horizontal, 32).frame(minHeight: minH)
                 .background {
-                    if f { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white) }
+                    if f { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(P.light) }
                     else { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(on ? 0.24 : 0.08)).overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1.5)) }
                 }
                 .scaleEffect(f ? 1.07 : 1).shadow(color: .black.opacity(f ? 0.45 : 0), radius: 20, y: 10)
@@ -87,24 +90,28 @@ struct TabPillStyle: ButtonStyle {
     let selected: Bool
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
-            c.label.font(P.font(31, .medium)).foregroundStyle(f ? Color.black : (selected ? Color.white : Color.white.opacity(0.72)))
-                .padding(.horizontal, 36).frame(height: 66)
-                .background(Capsule().fill(f ? Color.white : (selected ? Color.white.opacity(0.2) : .clear)))
+            c.label.font(P.font(28, selected ? .semibold : .medium)).foregroundStyle(f || selected ? Color.white : Color.white.opacity(0.66))
+                .padding(.horizontal, 24).frame(height: 66)
+                .background(Capsule().fill(P.sel(f, .clear)))
+                .overlay(alignment: .bottom) { Capsule().fill(P.spectrum).frame(height: 4).padding(.horizontal, 24).opacity(selected && !f ? 1 : 0) }
+                .shadow(color: P.glow.opacity(f ? 0.6 : 0), radius: 24)
                 .scaleEffect(f ? 1.08 : 1).shadow(color: .black.opacity(f ? 0.4 : 0), radius: 18, y: 10)
                 .animation(.easeOut(duration: 0.18), value: f)
         }
     }
 }
 
-/// Affiche / tuile : zoom + liseré blanc quand elle est sélectionnée.
+/// Affiche / tuile : zoom et contour clair détaché ; `vif` (chaînes) : contour aux couleurs du logo.
 struct TileStyle: ButtonStyle {
     var radius: CGFloat = 18
     var zoom: CGFloat = 1.08
+    var vif = false
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
             c.label
                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white, lineWidth: f ? 5 : 0))
+                .lightRing(f && vif, radius, width: 5)
+                .posterRing(f && !vif, radius)
                 .scaleEffect(f ? zoom : 1).shadow(color: .black.opacity(f ? 0.65 : 0.35), radius: f ? 30 : 12, y: f ? 22 : 8)
                 .animation(.easeOut(duration: 0.2), value: f)
         }
@@ -115,8 +122,9 @@ struct TileStyle: ButtonStyle {
 struct RowStyle: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
-            c.label.foregroundStyle(f ? Color.black : P.ink).environment(\.colorScheme, f ? .light : .dark)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.06)))
+            c.label.foregroundStyle(f ? Color.white : P.ink).environment(\.colorScheme, .dark)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(P.rowSel(f, Color.white.opacity(0.06))))
+                .lightRing(f, 22)
                 .scaleEffect(f ? 1.02 : 1).shadow(color: .black.opacity(f ? 0.45 : 0), radius: 18, y: 10)
                 .animation(.easeOut(duration: 0.15), value: f)
         }
@@ -177,19 +185,21 @@ struct SectionTitle: View {
     var sub: String? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(title).font(P.font(34, .bold)).foregroundStyle(P.ink)
+            Text(title).font(P.outfit(38, .light)).foregroundStyle(P.ink)
             if let sub { Text(sub).font(P.font(21)).foregroundStyle(P.faint) }
         }
     }
 }
 
-/// Logo prisme (petit carré aux couleurs du prisme).
+/// Logo prisme.
 struct Brand: View {
+    var name = true
+    var height: CGFloat = 46
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(P.prism).frame(width: 33, height: 33)
-            Text("prisme").font(P.font(33, .bold)).tracking(-0.6)
-        }.foregroundStyle(P.ink)
+            Image("PrismeLogo").resizable().scaledToFit().frame(height: height)
+            if name { Text("prisme").font(P.outfit(38, .light)) }
+        }.foregroundStyle(P.ink).accessibilityElement(children: .ignore).accessibilityLabel("prisme")
     }
 }
 
@@ -264,13 +274,13 @@ struct TopBar: View {
         ZStack {
             HStack(spacing: 6) {
                 tab(.home, "Accueil"); tab(.films, "Films"); tab(.series, "Séries"); tab(.live, "TV en direct"); tab(.mine, "Ma liste")
+                Spacer(minLength: 20)
                 icon(.search, "magnifyingglass"); icon(.settings, "gearshape.fill")
                 TopBarProfile()
                 // 253 : anneau de chargement du simulateur (.fcring), juste après l'avatar
                 LoadRingButton()
             }
-            .padding(9)
-            .glass(40)
+            .padding(.vertical, 9).padding(.leading, 166).padding(.trailing, 214)
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity)
@@ -284,7 +294,7 @@ struct TopBar: View {
         // barre par tvOS, qui plantait de temps en temps pendant ce recalcul (page TV en direct, deux fournisseurs).
         .overlay(alignment: .top) {
             HStack(alignment: .top) {
-                Brand().padding(.top, 22)
+                Brand(name: false, height: 58).padding(.top, 13)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) { Clock().padding(.top, 16) }   // 253 : l'avancement de l'import est dans l'anneau
             }

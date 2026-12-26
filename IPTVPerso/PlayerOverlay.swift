@@ -223,7 +223,7 @@ struct PlayerOverlay: View {
                 topRight
                 bottomBar
             }
-            if m.loading && m.message == nil { ProgressView().scaleEffect(2).tint(.white) }
+            if m.loading && m.message == nil { PrismLoader() }
             // cartes de fin (simulateur) : sous le panneau ; « Passer l'intro » se cache quand un panneau est ouvert ;
             // un message du lecteur (pause « ta place est gardée », source en panne) passe avant la carte
             if m.card != .none && !(m.card == .intro && m.panel != .none) && m.sleepLeft == nil && m.message == nil { PlayerCardsLayer(m: m).ignoresSafeArea() }  // positions du simulateur mesurées depuis le bord de l'écran
@@ -273,7 +273,7 @@ struct PlayerOverlay: View {
         return VStack(alignment: .leading, spacing: 0) {
             Spacer()
             if !m.kicker.isEmpty { Text(m.kicker).font(P.font(21, .bold)).tracking(3).foregroundStyle(.white.opacity(0.75)) }
-            Text(m.title).font(P.font(54, .bold)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 4)
+            Text(m.title).font(P.outfit(54, .light)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 4)
             if !m.meta.isEmpty { Text(m.meta).font(P.font(25)).foregroundStyle(.white.opacity(0.8)).padding(.top, 2) }
             HStack(spacing: 20) {
                 Text(m.live ? (m.liveStart.map { Fmt.hm($0) } ?? "DIRECT") : PlayerUI.hms(shownPos)).font(P.font(28)).monospacedDigit()
@@ -734,7 +734,7 @@ struct PlayerOverlay: View {
             // simulateur : fond noir 50 % + flou de ce qui est derrière (.modal)
             Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark).overlay(Color.black.opacity(0.5)).ignoresSafeArea()
             VStack(spacing: 26) {
-                Text("Tu regardes toujours ?").font(P.font(50, .bold))
+                Text("Tu regardes toujours ?").font(P.outfit(50, .light))
                 (Text("Aucune touche depuis 90 min. Sans réponse dans ") + Text("\(s)").bold() + Text(" s, prisme met en pause et garde ta place là où tu as arrêté de réagir."))
                     .font(P.font(25)).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.85)).frame(width: 920)
                 HStack(spacing: 14) {
@@ -769,8 +769,9 @@ struct PlayerRowStyle: ButtonStyle {
         let current: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
-                .background(f ? Color.white : Color.white.opacity(current ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            c.label.foregroundStyle(Color.white)
+                .background(P.rowSel(f, Color.white.opacity(current ? 0.1 : 0)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .lightRing(f, 22)
                 .scaleEffect(f ? 1.02 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }
@@ -784,8 +785,8 @@ struct PlayerChipStyle: ButtonStyle {
         let on: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
-                .background(f ? Color.white : Color.white.opacity(on ? 0.22 : 0.06), in: Capsule())
+            c.label.foregroundStyle(Color.white)
+                .background(P.sel(f, Color.white.opacity(on ? 0.22 : 0.06)), in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(f ? 0 : 0.25), lineWidth: 1.5))
                 .scaleEffect(f ? 1.05 : 1).animation(.easeOut(duration: 0.15), value: f)
         }

@@ -351,7 +351,7 @@ struct SettingsLock: View {
     var body: some View {
         VStack(spacing: 24) {
             Image(systemName: "lock.fill").font(.system(size: 60))
-            Text("Réglages verrouillés").font(P.font(44, .bold))
+            Text("Réglages verrouillés").font(P.outfit(44, .light))
             Text(wrong ? "Code incorrect, réessaie." : "Tape le code parental.").font(P.font(24)).foregroundStyle(wrong ? P.live : P.dim)
             SecureField("Code", text: $code).keyboardType(.numberPad).frame(width: 420)
                 .onSubmit { if code == AppPrefs.parentalCode { unlock() } else { wrong = true; code = "" } }

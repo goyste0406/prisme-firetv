@@ -199,7 +199,7 @@ struct PhoneRemoteSheet: View {
         ZStack {
             PrismeBackground()
             VStack(alignment: .leading, spacing: 40) {
-                Text("Chercher avec ton iPhone").font(P.font(46, .bold)).padding(.horizontal, 22)
+                Text("Chercher avec ton iPhone").font(P.outfit(46, .light)).padding(.horizontal, 22)
                 PhoneRemoteCard()
                 Button("Terminé", action: close).buttonStyle(PVButtonStyle(primary: true)).focused($f).padding(.horizontal, 22)
             }.frame(maxWidth: 1200)

@@ -179,7 +179,7 @@ struct SeriesDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .center, spacing: 22) {
-                    BigTitle(text: title, face: TitleFace.of(genres: genres), scale: 0.55, maxWidth: 600)
+                    TitleArt(logo: fiche?.logo ?? "", title: title, maxW: 560, maxH: 150) { BigTitle(text: title, face: TitleFace.of(genres: genres), scale: 0.55, maxWidth: 600) }
                     Button { showSyn = true } label: { Image(systemName: "info").font(P.font(24, .bold)).frame(width: 30, height: 30) }
                         .buttonStyle(GlassStyle(radius: 30, minH: 54))
                 }
@@ -788,8 +788,9 @@ struct SeasonStyle: ButtonStyle {
         let selected: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : .white)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(f ? Color.white : Color.white.opacity(selected ? 0.12 : 0)))
+            c.label.foregroundStyle(Color.white)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(P.rowSel(f, Color.white.opacity(selected ? 0.12 : 0))))
+                .lightRing(f, 16)
                 .scaleEffect(f ? 1.03 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }
@@ -832,9 +833,9 @@ struct PanelTabStyle: ButtonStyle {
         let selected: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : (selected ? Color.white : Color.white.opacity(0.7)))
+            c.label.foregroundStyle(f ? Color.white : (selected ? Color.white : Color.white.opacity(0.7)))
                 .padding(.horizontal, 20).frame(height: 58)
-                .background(Capsule().fill(f ? Color.white : (selected ? Color.white.opacity(0.18) : .clear)))
+                .background(Capsule().fill(P.sel(f, (selected ? Color.white.opacity(0.18) : .clear))))
                 .scaleEffect(f ? 1.06 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }

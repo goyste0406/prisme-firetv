@@ -182,7 +182,7 @@ struct ReplayView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("REPLAY").font(P.font(19, .heavy)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
                 .background(ReplayBadge.purple, in: RoundedRectangle(cornerRadius: 8))
-            Text(t).font(P.font(46, .bold))
+            Text(t).font(P.outfit(46, .light))
             Text(s).font(P.font(24)).foregroundStyle(P.dim).frame(maxWidth: 1100, alignment: .leading)
         }
         .padding(.leading, 18).padding(.top, 60)
@@ -198,7 +198,7 @@ struct ReplayView: View {
                         .background(ReplayBadge.purple, in: RoundedRectangle(cornerRadius: 8))
                     Text((ChannelTools.clean(a.ch.name) + (groups.first { $0.0 != "Autres chaînes" && $0.1.contains(a) }.map { " · " + $0.0 } ?? "")).uppercased()).font(P.font(20, .bold)).tracking(1.5).opacity(0.75)
                 }
-                Text(a.p.title).font(P.font(54, .bold)).lineLimit(1)
+                Text(a.p.title).font(P.outfit(54, .light)).lineLimit(1)
                 HStack(spacing: 12) {
                     Text(Fmt.hm(a.p.startDate) + " – " + Fmt.hm(a.p.stopDate) + " · diffusé " + a.aired + " · " + runtimeText(max(1, (a.p.stop - a.p.start) / 60)))
                     Text("↺ Replay \(a.ch.archive) j").font(P.font(19, .bold)).foregroundStyle(Color(red: 0.8, green: 0.7, blue: 1))
@@ -237,7 +237,7 @@ struct ReplayCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: action) {
                 ZStack(alignment: .topLeading) {
-                    LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.4), Color(hue: (hue + 0.75).truncatingRemainder(dividingBy: 1), saturation: 0.5, brightness: 0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    CardTint(hue: hue)
                     Text(a.p.title.uppercased()).font(P.font(26, .heavy)).foregroundStyle(.white.opacity(0.22)).lineLimit(2)
                         .padding(.horizontal, 16).padding(.top, 60).frame(maxWidth: .infinity, alignment: .leading)
                     HStack(alignment: .top) {
@@ -252,7 +252,7 @@ struct ReplayCard: View {
                 }
                 .frame(width: ChannelCard.size.width, height: ChannelCard.size.height)
             }
-            .buttonStyle(TileStyle(radius: 18, zoom: 1.06))
+            .buttonStyle(TileStyle(radius: 18, zoom: 1.06, vif: true))
             Text(a.p.title).font(P.font(21, .bold)).lineLimit(1).frame(width: ChannelCard.size.width, alignment: .leading)
             Text(name + " · " + sub).font(P.font(17)).foregroundStyle(P.dim).lineLimit(1).frame(width: ChannelCard.size.width, alignment: .leading)
         }

@@ -148,7 +148,7 @@ struct SplitModal: View {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
                 Text("EN 2 SOIRÉES").font(P.font(22, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
-                Text(title).font(P.font(54, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(title).font(P.outfit(54, .light)).lineLimit(1).minimumScaleFactor(0.6)
                 Text("Choisis où t'arrêter ce soir. prisme s'arrête tout seul : au début du chapitre le plus proche si le film en a, sinon à l'heure choisie (prisme ne détecte pas les fins de scène). Ta place est gardée pour la deuxième soirée.")
                     .font(P.font(26)).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
                 GeometryReader { g in

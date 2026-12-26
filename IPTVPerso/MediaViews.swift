@@ -880,6 +880,7 @@ struct HeroView: View {
             if let t = trailerLayer { t }
             LinearGradient(colors: [P.room.opacity(0.92), P.room.opacity(0.5), .clear], startPoint: .leading, endPoint: .trailing)
             LinearGradient(colors: [.black.opacity(0.6), .clear, .clear, P.room], startPoint: .top, endPoint: .bottom)
+            Ruban(.une).offset(y: 120)
             content
                 .padding(.leading, 120).padding(.trailing, 120)
                 // toute la largeur sous la barre : en descendant depuis n'importe quel onglet, on arrive sur le bouton.
@@ -890,7 +891,7 @@ struct HeroView: View {
                 .padding(.top, 220)
             if count > 1 {
                 HStack(spacing: 8) {
-                    ForEach(0..<count, id: \.self) { i in Capsule().fill(.white.opacity(i == index ? 1 : 0.35)).frame(width: i == index ? 34 : 10, height: 10) }
+                    ForEach(0..<count, id: \.self) { i in Capsule().fill(i == index ? AnyShapeStyle(P.spectrum) : AnyShapeStyle(Color.white.opacity(0.35))).frame(width: i == index ? 34 : 10, height: 10) }
                     Text("\(index + 1) / \(count)").font(P.font(20, .semibold)).foregroundStyle(P.dim).padding(.leading, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 120).padding(.bottom, 190)
@@ -911,7 +912,9 @@ struct HeroView: View {
         return VStack(alignment: .leading, spacing: 16) {
             if let sl = slide, sl.k != .arr { SlideTag(text: sl.tag, k: sl.k) }
             else { Kicker(text: (agoDays ?? 99) <= 7 ? "L'arrivée de la semaine" : (item.kind == .film ? "Nouveau dans prisme" : "Nouvelle série")) }
-            Text(item.displayTitle).font(P.font(item.kind == .series ? 84 : 72, item.kind == .series ? .heavy : .bold)).lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: 1150, alignment: .leading)
+            TitleArt(logo: item.fiche?.logo ?? "", title: item.displayTitle, maxW: 700, maxH: 165) {
+                Text(item.displayTitle).font(P.outfit(76, .light)).lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: 1150, alignment: .leading)
+            }
             HStack(spacing: 18) {
                 if let a = slide?.airing {
                     Pill(text: ChannelTools.clean(a.ch.name), bg: Color(red: 31 / 255, green: 95 / 255, blue: 214 / 255).opacity(0.45), stroke: Color(red: 0.4, green: 0.6, blue: 1))
@@ -1191,7 +1194,7 @@ struct PosterTile: View {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Rectangle().fill(.white.opacity(0.25))
-                        Rectangle().fill(.white).frame(width: g.size.width * f)
+                        Rectangle().fill(P.spectrum).frame(width: g.size.width * f)
                     }.frame(height: 6).frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
@@ -1240,7 +1243,7 @@ struct CategoryGridView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(kind == .film ? "FILMS" : "SÉRIES").font(P.font(20, .bold)).tracking(2).foregroundStyle(P.faint)
-                Text(cat.name).font(P.font(56, .bold)).foregroundStyle(P.ink)
+                Text(cat.name).font(P.outfit(56, .light)).foregroundStyle(P.ink)
                 Text("\(cat.count) titres").font(P.font(24)).foregroundStyle(P.dim)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 120).padding(.top, 80)
             LazyVGrid(columns: cols, spacing: 50) {

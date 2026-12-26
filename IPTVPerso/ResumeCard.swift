@@ -104,7 +104,7 @@ private struct ResumeCardStyle: ButtonStyle {
                     Text(r.item.displayTitle).font(P.font(26, .bold)).lineLimit(1)
                     Text((done ? "épisode suivant" : "reste " + runtimeText(Int(max(60, e.dur - e.pos) / 60))) + (e.with.map { " · vu avec " + $0 } ?? ""))
                         .font(P.font(18)).opacity(0.75).lineLimit(1).padding(.top, 3)
-                    if !done { ProgressLine(value: min(1, e.pos / max(1, e.dur)), color: .white).frame(height: 5).padding(.top, 10) }
+                    if !done { ProgressLine(value: min(1, e.pos / max(1, e.dur))).frame(height: 5).padding(.top, 10) }
                 }
                 .frame(width: Inner.w - 40, alignment: .leading)
                 .padding(20)
@@ -128,7 +128,7 @@ private struct ResumeCardStyle: ButtonStyle {
             .foregroundStyle(.white)
             .frame(width: w, height: Inner.h)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white, lineWidth: f ? 5 : 0))
+            .posterRing(f, 22)
             .scaleEffect(f ? 1.04 : (pressed ? 0.97 : 1))
             .shadow(color: .black.opacity(f ? 0.65 : 0.35), radius: f ? 30 : 12, y: f ? 22 : 8)
             .animation(.easeOut(duration: 0.25), value: open)

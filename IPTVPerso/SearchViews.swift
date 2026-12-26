@@ -107,9 +107,9 @@ struct SearchView: View {
     private func key(_ id: String, _ t: String, wide: Bool, _ a: @escaping () -> Void) -> some View {
         FocusTile(id: id, focus: $focus, label: t, tap: a) { f in
             Text(t).font(P.font(wide ? 22.5 : 28.5, .medium))
-                .foregroundStyle(f ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white)
+                .foregroundStyle(Color.white)
                 .frame(width: wide ? 165 : 78.75, height: 69)
-                .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.07)))
+                .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(P.sel(f, Color.white.opacity(0.07))))
                 .scaleEffect(f ? 1.12 : 1)
                 .zIndex(f ? 1 : 0)
         }
@@ -145,9 +145,9 @@ struct SearchView: View {
                 ForEach(Self.filters, id: \.0) { k, n in
                     FocusTile(id: "srf-" + k, focus: $focus, label: n, tap: { filt = k }) { f in
                         Text(n).font(P.font(21, .semibold)).lineLimit(1)
-                            .foregroundStyle(f ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white)
+                            .foregroundStyle(Color.white)
                             .padding(.vertical, 12).padding(.horizontal, 19.5)
-                            .background(Capsule().fill(f ? Color.white : Color.white.opacity(filt == k ? 0.28 : 0.1)))
+                            .background(Capsule().fill(P.sel(f, Color.white.opacity(filt == k ? 0.28 : 0.1))))
                             .scaleEffect(f ? 1.07 : 1)
                     }
                 }
@@ -188,7 +188,7 @@ struct SearchView: View {
                 group("Recherches récentes", "clock")
                 ForEach(Array(recent.enumerated()), id: \.offset) { i, r in
                     rowShell(id: "sr-rc-\(i)", label: r, tap: { q = r; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focus = firstRow } }) { f in
-                        thumbWide(Image(systemName: "clock").font(.system(size: 27)).foregroundStyle(f ? .black : .white), colors: [Color(red: 0.2, green: 0.22, blue: 0.29), Color(red: 0.1, green: 0.11, blue: 0.15)])
+                        thumbWide(Image(systemName: "clock").font(.system(size: 27)).foregroundStyle(Color.white), colors: [Color(red: 0.2, green: 0.22, blue: 0.29), Color(red: 0.1, green: 0.11, blue: 0.15)])
                         texts(r, ["recherché récemment"], f)
                     }
                 }
@@ -295,8 +295,9 @@ struct SearchView: View {
         FocusTile(id: id, focus: $focus, label: label, tap: tap, play: play) { f in
             HStack(spacing: 21) { c(f) }
                 .padding(.vertical, 12).padding(.horizontal, 15).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(f ? Color.white : .clear))
-                .foregroundStyle(f ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white)
+                .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(P.rowSel(f, .clear)))
+                .lightRing(f, 21)
+                .foregroundStyle(Color.white)
         }
         .onChange(of: focus) { _, n in if n == id, let s { sel = s } }
     }
@@ -305,13 +306,13 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 4.5) {
             Text(t).font(P.font(24, .bold)).lineLimit(1)
             ForEach(lines.filter { !$0.isEmpty }, id: \.self) { l in
-                Text(l).font(P.font(19.5)).lineLimit(1).foregroundStyle(f ? Color(red: 75 / 255, green: 80 / 255, blue: 92 / 255) : .white.opacity(0.66))
+                Text(l).font(P.font(19.5)).lineLimit(1).foregroundStyle(Color.white.opacity(f ? 0.8 : 0.66))
             }
             if let bar {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(f ? Color(red: 212 / 255, green: 215 / 255, blue: 222 / 255) : Color.white.opacity(0.25))
-                        Capsule().fill(f ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white).frame(width: g.size.width * bar)
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(Color.white).frame(width: g.size.width * bar)
                     }
                 }.frame(height: 4.5).padding(.top, 4.5)
             }
@@ -326,8 +327,8 @@ struct SearchView: View {
 
     private func tag(_ t: String, live: Bool, _ f: Bool) -> some View {
         Text(t).font(P.font(16.5, .heavy)).padding(.vertical, 4.5).padding(.horizontal, 10.5)
-            .foregroundStyle(live ? .white : (f ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white))
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(live ? Color(red: 229 / 255, green: 72 / 255, blue: 77 / 255) : (f ? Color(red: 232 / 255, green: 233 / 255, blue: 236 / 255) : Color.white.opacity(0.14))))
+            .foregroundStyle(live ? .white : Color.white)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(live ? Color(red: 229 / 255, green: 72 / 255, blue: 77 / 255) : Color.white.opacity(0.14)))
     }
 
     private func sub(_ it: MediaItem) -> String {

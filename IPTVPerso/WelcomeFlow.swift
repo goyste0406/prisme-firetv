@@ -31,7 +31,7 @@ struct WelcomeFlow: View {
             PrismeBackground()
             VStack(alignment: .leading, spacing: 12) {
                 Text("Question \(step + 1) sur 3").font(P.font(23, .semibold)).foregroundStyle(P.dim)
-                Text(["Comment veux-tu regarder ?", "Quelle qualité d'image ?", "Tes chaînes préférées ?"][step]).font(P.font(52, .bold)).accessibilityIdentifier("bienvenue-titre")
+                Text(["Comment veux-tu regarder ?", "Quelle qualité d'image ?", "Tes chaînes préférées ?"][step]).font(P.outfit(52, .light)).accessibilityIdentifier("bienvenue-titre")
                 Text(["Tu pourras changer à tout moment, même pendant un film.", "Tu pourras la changer dans Réglages › Lecture et image.", "Choisis-en quelques-unes : elles seront sur ton accueil."][step])
                     .font(P.font(26)).foregroundStyle(P.dim)
                 Group { switch step { case 0: langCards; case 1: qualCards; default: channels } }.padding(.top, 30)

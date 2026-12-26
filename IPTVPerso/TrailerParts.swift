@@ -254,7 +254,7 @@ struct TrailerQRScreen: View {
                     .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
                 VStack(alignment: .leading, spacing: 22) {
                     Text("BANDE-ANNONCE" + (trailer.lang.isEmpty ? "" : " " + trailer.lang)).font(P.font(24, .bold)).tracking(3.4).foregroundStyle(.white.opacity(0.7))
-                    Text(title).font(P.font(60, .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                    Text(title).font(P.outfit(60, .light)).lineLimit(2).minimumScaleFactor(0.6)
                     Text("Scanne ce code avec l'appareil photo de ton iPhone : la bande-annonce s'ouvre sur ton téléphone.")
                         .font(P.font(30)).foregroundStyle(P.dim).fixedSize(horizontal: false, vertical: true)
                     Text("Cette bande-annonce est sur YouTube, qui ne peut pas être lu dans PRISME.")

@@ -160,7 +160,7 @@ struct BrowseAllView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(kind == .film ? "FILMS" : "SÉRIES").font(P.font(20, .bold)).tracking(2).foregroundStyle(P.faint)
-                Text(tab.name).font(P.font(56, .bold)).foregroundStyle(P.ink)
+                Text(tab.name).font(P.outfit(56, .light)).foregroundStyle(P.ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 108).padding(.top, 80)

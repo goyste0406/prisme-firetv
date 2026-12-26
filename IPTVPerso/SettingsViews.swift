@@ -18,7 +18,7 @@ struct AddProviderView: View {
             PrismeBackground()
             VStack(alignment: .leading, spacing: 26) {
                 Brand()
-                Text(firstLaunch ? "Bienvenue dans prisme" : "Ajouter un fournisseur").font(P.font(52, .bold))
+                Text(firstLaunch ? "Bienvenue dans prisme" : "Ajouter un fournisseur").font(P.outfit(52, .light))
                 if firstLaunch { Text("Entre les informations de ton abonnement Xtream.").font(P.font(25)).foregroundStyle(P.dim) }
                 TextField("Nom (ex : Mon fournisseur)", text: $name)
                 TextField("Serveur (ex : http://monserveur.com:8080)", text: $server)
@@ -28,7 +28,7 @@ struct AddProviderView: View {
                 Button {
                     Task { await add() }
                 } label: {
-                    if loading { ProgressView().tint(.black) } else { Text("Se connecter").font(P.font(28, .bold)) }
+                    if loading { ProgressView().tint(.white) } else { Text("Se connecter").font(P.font(28, .bold)) }
                 }
                 .buttonStyle(PrimaryStyle())
                 .disabled(loading || server.isEmpty || username.isEmpty || password.isEmpty)
@@ -222,7 +222,7 @@ struct ProvidersSettingsView: View {
     }
 
     @ViewBuilder private var tmdbPanel: some View {
-        Text("Fiches et notes (TMDB)").font(P.font(44, .bold))
+        Text("Fiches et notes (TMDB)").font(P.outfit(44, .light))
         Text("Affiches, images de fond, résumés, distribution, sagas, notes et « où le regarder ».").font(P.font(22)).foregroundStyle(P.dim)
         SecureField("Clé API TMDB (v3)", text: $tmdbKey).frame(maxWidth: 900)
         settingRow("Enregistrer la clé", value: TmdbKey.value == nil ? "aucune clé" : "clé enregistrée", icon: "key.fill") {
@@ -237,7 +237,7 @@ struct ProvidersSettingsView: View {
     }
 
     @ViewBuilder private var storePanel: some View {
-        Text("Stockage").font(P.font(44, .bold))
+        Text("Stockage").font(P.outfit(44, .light))
         line("Catalogue et guide", ByteCountFormatter.string(fromByteCount: dbSize, countStyle: .file))
         line("Affiches en cache", ByteCountFormatter.string(fromByteCount: Int64(URLCache.shared.currentDiskUsage), countStyle: .file))
         settingRow("Vider le cache des affiches", value: "", icon: "trash") { URLCache.shared.removeAllCachedResponses(); dbSize = Database.shared.fileSize }
@@ -245,7 +245,7 @@ struct ProvidersSettingsView: View {
     }
 
     @ViewBuilder private var aboutPanel: some View {
-        Text("À propos").font(P.font(44, .bold))
+        Text("À propos").font(P.outfit(44, .light))
         line("Version", (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?") + ")")
         line("Identifiant", Bundle.main.bundleIdentifier ?? "?")
         line("Fournisseurs", "\(store.providers.count)")

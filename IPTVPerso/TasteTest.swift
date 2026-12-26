@@ -126,7 +126,7 @@ struct TasteTestView: View {
     private var intro: some View {
         VStack(spacing: 0) {
             ProfileAvatar(p: me, size: 144).padding(.top, 150)
-            Text("Apprenons tes goûts, \(me.name)").font(P.font(64, .bold)).padding(.top, 40)
+            Text("Apprenons tes goûts, \(me.name)").font(P.outfit(64, .light)).padding(.top, 40)
             Text(introText)
                 .font(P.font(28)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).frame(width: 1140).padding(.top, 22)
             HStack(spacing: 24) {
@@ -267,7 +267,7 @@ struct TasteTestView: View {
 
     private var moodStep: some View {
         VStack(spacing: 0) {
-            Text("Quelles ambiances te ressemblent ?").font(P.font(46, .bold)).padding(.top, 20)
+            Text("Quelles ambiances te ressemblent ?").font(P.outfit(46, .light)).padding(.top, 20)
             Text("Choisis-en jusqu'à trois (OK pour cocher)").font(P.font(25)).foregroundStyle(.white.opacity(0.7)).padding(.top, 10)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(500), spacing: 30), count: 3), spacing: 30) {
                 ForEach(TasteMood.all) { m in
@@ -307,7 +307,7 @@ struct TasteTestView: View {
 
     private var neverStep: some View {
         VStack(spacing: 0) {
-            Text("Jamais de… ?").font(P.font(60, .bold)).padding(.top, 10)
+            Text("Jamais de… ?").font(P.outfit(60, .light)).padding(.top, 10)
             Text("Coche ce que prisme ne doit jamais te proposer (OK pour cocher)").font(P.font(25)).foregroundStyle(.white.opacity(0.7)).padding(.top, 8)
             chipRow(TasteTestView.neverChoices, sel: { never.contains($0) }, tap: { if never.contains($0) { never.remove($0) } else { never.insert($0) } }, key: "n")
                 .padding(.top, 26)
@@ -351,7 +351,7 @@ struct TasteTestView: View {
         HStack(alignment: .top, spacing: 40) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("VOICI CE QUE PRISME A COMPRIS").font(P.font(20, .bold)).tracking(3).foregroundStyle(.white.opacity(0.7))
-                Text("\(me.name) aime…").font(P.font(46, .bold)).padding(.bottom, 6)
+                Text("\(me.name) aime…").font(P.outfit(46, .light)).padding(.bottom, 6)
                 ForEach(model.topGenres, id: \.0) { g in
                     HStack(spacing: 20) {
                         Text(g.0).font(P.font(25)).frame(width: 220, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
@@ -664,8 +664,9 @@ struct TastePrimaryStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(Color.black)
-                .background(Color.white.opacity(f ? 1 : 0.88), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            c.label.foregroundStyle(Color.white)
+                .background(P.sel(f, P.row), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .lightRing(true, 22, width: 3)
                 .scaleEffect(f ? 1.06 : 1).shadow(color: .black.opacity(f ? 0.45 : 0), radius: 20, y: 10)
                 .animation(.easeOut(duration: 0.15), value: f)
         }
@@ -680,8 +681,8 @@ struct TasteChipStyle: ButtonStyle {
         let on: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
-                .background(f ? Color.white : Color.white.opacity(on ? 0.26 : 0.09), in: Capsule())
+            c.label.foregroundStyle(Color.white)
+                .background(P.sel(f, Color.white.opacity(on ? 0.26 : 0.09)), in: Capsule())
                 .scaleEffect(f ? 1.06 : 1).animation(.easeOut(duration: 0.15), value: f)
         }
     }
@@ -694,7 +695,7 @@ private struct DuelStyle: ButtonStyle {
         @Environment(\.isFocused) var f
         var body: some View {
             c.label
-                .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color.white, lineWidth: f ? 8 : 0))
+                .posterRing(f, 30)
                 .scaleEffect(f ? 1.06 : 0.9).opacity(f ? 1 : 0.6)
                 .animation(.easeOut(duration: 0.18), value: f)
         }
@@ -709,8 +710,9 @@ private struct MoodStyle: ButtonStyle {
         let on: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color.black : Color.white)
-                .background(f ? Color.white : Color.white.opacity(on ? 0.2 : 0.05), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            c.label.foregroundStyle(Color.white)
+                .background(P.rowSel(f, Color.white.opacity(on ? 0.2 : 0.05)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .lightRing(f, 26)
                 .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(on ? P.gold : Color.white.opacity(0.14), lineWidth: on ? 4 : 1.5))
                 .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 34)).foregroundStyle(P.gold).padding(12) } }
                 .scaleEffect(f ? 1.04 : 1).animation(.easeOut(duration: 0.15), value: f)

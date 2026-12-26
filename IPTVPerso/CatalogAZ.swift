@@ -164,9 +164,9 @@ struct CatalogAZView: View {
                     Button { jump(l) } label: {
                         FocusReader { on in
                             Text(l).font(P.font(on ? 30 : 23, letter == l || on ? .heavy : .semibold))
-                                .foregroundStyle(on ? Color.black : letter == l ? P.gold : Color.white.opacity(0.75))
+                                .foregroundStyle(on ? Color.white : letter == l ? P.gold : Color.white.opacity(0.75))
                                 .frame(width: 62, height: 35)
-                                .background(Capsule().fill(on ? Color.white : .clear))
+                                .background(Capsule().fill(P.sel(on, .clear)))
                         }
                     }
                     .buttonStyle(PlainFocusStyle()).focused($side, equals: l)
@@ -187,7 +187,7 @@ struct CatalogAZView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 18) {
-                Text(kind == .film ? "Tous les films" : "Toutes les séries").font(P.font(46, .bold))
+                Text(kind == .film ? "Tous les films" : "Toutes les séries").font(P.outfit(46, .light))
                 Text(ready ? "\(res.ids.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) \(unit)\(res.ids.count > 1 ? "s" : "")" : "Préparation du catalogue…")
                     .font(P.font(23)).foregroundStyle(P.dim).accessibilityIdentifier("az-total")
             }

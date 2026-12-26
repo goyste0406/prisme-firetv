@@ -61,9 +61,9 @@ struct PlayerCardsLayer: View {
 
     private var introButton: some View {
         VStack(alignment: .trailing, spacing: 9) {
-            Text("Passer l'intro ›").font(P.font(27, .bold)).foregroundStyle(.black)
+            Text("Passer l'intro ›").font(P.font(27, .bold)).foregroundStyle(.white)
                 .padding(.horizontal, 36).frame(height: 78)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .background(P.light, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
                 .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
             if !m.introSub.isEmpty { Text(m.introSub).font(P.font(18)).foregroundStyle(.white.opacity(0.7)) }
         }
@@ -158,18 +158,18 @@ struct PlayerCardsLayer: View {
             if t.hasPrefix("▶ ") { Image(systemName: "play.fill").font(.system(size: 22, weight: .bold)) }
             Text(t.hasPrefix("▶ ") ? String(t.dropFirst(2)) : t).font(P.font(26, .bold)).lineLimit(1)
         }
-        .foregroundStyle(on ? Color.black : Color.white)
+        .foregroundStyle(Color.white)
         .padding(.horizontal, 30).frame(height: 78)
-        .background(on ? Color.white : Color.white.opacity(0.17), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .background(P.sel(on, Color.white.opacity(0.17)), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
         .scaleEffect(on ? 1.05 : 1).shadow(color: .black.opacity(on ? 0.35 : 0), radius: 16, y: 8)
         .animation(.easeOut(duration: 0.15), value: on)
     }
 
     private func roundButton(_ icon: String, on: Bool, picked: Bool) -> some View {
         Image(systemName: picked ? icon + ".fill" : icon).font(.system(size: 26, weight: .semibold))
-            .foregroundStyle(on ? Color.black : Color.white)
+            .foregroundStyle(Color.white)
             .frame(width: 78, height: 78)
-            .background(on ? Color.white : Color.white.opacity(picked ? 0.35 : 0.17), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .background(P.sel(on, Color.white.opacity(picked ? 0.35 : 0.17)), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
             .scaleEffect(on ? 1.05 : 1).animation(.easeOut(duration: 0.15), value: on)
     }
 
@@ -185,9 +185,9 @@ struct PlayerCardsLayer: View {
                  + Text(" · ton coucher est à " + m.encoreBed))
                     .font(P.font(24)).foregroundStyle(.white.opacity(0.7)).padding(.top, 12).padding(.bottom, 24)
                 ForEach(Array(["▶ Oui, encore un", "☾ Un dernier, puis on arrête", "Arrêter maintenant"].enumerated()), id: \.offset) { i, t in
-                    Text(t).font(P.font(25, .bold)).foregroundStyle(m.cardSel == i ? Color.black : Color.white)
+                    Text(t).font(P.font(25, .bold)).foregroundStyle(Color.white)
                         .padding(.horizontal, 24).frame(maxWidth: .infinity, minHeight: 73, alignment: .leading)
-                        .background(m.cardSel == i ? Color.white : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(P.sel(m.cardSel == i, Color.white.opacity(0.08)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .scaleEffect(m.cardSel == i ? 1.02 : 1).padding(.bottom, 18)
                 }
                 // simulateur .mfoot (lot 5 : le réglage existe maintenant)
@@ -207,7 +207,7 @@ struct PlayerCardsLayer: View {
             Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark).overlay(Color.black.opacity(0.45)).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 24) {
                 Text(x.kicker.uppercased()).font(P.font(18, .bold)).tracking(2.5).foregroundStyle(.white.opacity(0.72))
-                Text(x.title).font(P.font(48, .bold))
+                Text(x.title).font(P.outfit(48, .light))
                 HStack(spacing: 15) {
                     ForEach(Array(x.stats.enumerated()), id: \.offset) { _, st in
                         VStack(alignment: .leading, spacing: 3) {
@@ -244,10 +244,10 @@ struct PlayerCardsLayer: View {
 
     private func pbButton(_ t: String, on: Bool) -> some View {
         Text(t).font(P.font(22.5, .semibold)).lineLimit(1)
-            .foregroundStyle(on ? Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255) : .white)
+            .foregroundStyle(Color.white)
             .padding(.vertical, 15).padding(.horizontal, 27)
-            .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(on ? Color.white : Color(red: 28 / 255, green: 30 / 255, blue: 38 / 255).opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(on ? Color.white : Color.white.opacity(0.3), lineWidth: 1.5))
+            .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(P.sel(on, Color(red: 28 / 255, green: 30 / 255, blue: 38 / 255).opacity(0.6))))
+            .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Color.white.opacity(on ? 0 : 0.3), lineWidth: 1.5))
             .scaleEffect(on ? 1.06 : 1).shadow(color: .black.opacity(on ? 0.45 : 0), radius: 20, y: 10)
     }
 
@@ -276,9 +276,9 @@ struct PlayerCardsLayer: View {
             if let icon { Image(systemName: icon).font(.system(size: 24, weight: .semibold)) }
             Text(t).font(P.font(26, .bold))
         }
-        .foregroundStyle(on ? Color.black : Color.white)
+        .foregroundStyle(Color.white)
         .padding(.horizontal, 30).frame(height: 78)
-        .background(on ? Color.white : Color.white.opacity(0.17), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .background(P.sel(on, Color.white.opacity(0.17)), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
         .scaleEffect(on ? 1.05 : 1)
     }
 

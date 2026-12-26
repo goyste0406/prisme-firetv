@@ -327,8 +327,9 @@ struct ModDot: View {
 struct PrefRowStyle: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
-            c.label.foregroundStyle(f ? Color.black : P.ink).environment(\.colorScheme, f ? .light : .dark)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(f ? Color.white : Color.clear))
+            c.label.foregroundStyle(f ? Color.white : P.ink).environment(\.colorScheme, .dark)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(P.rowSel(f, Color.clear)))
+                .lightRing(f, 18)
                 .scaleEffect(f ? 1.01 : 1).shadow(color: .black.opacity(f ? 0.4 : 0), radius: 14, y: 8)
                 .animation(.easeOut(duration: 0.15), value: f)
         }
@@ -411,8 +412,8 @@ struct PrefSearchPanel: View {
 struct KeyStyle: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         FocusReader { f in
-            c.label.foregroundStyle(f ? Color.black : .white)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.08)))
+            c.label.foregroundStyle(Color.white)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(P.sel(f, Color.white.opacity(0.08))))
                 .scaleEffect(f ? 1.08 : 1).animation(.easeOut(duration: 0.12), value: f)
         }
     }

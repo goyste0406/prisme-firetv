@@ -170,9 +170,9 @@ struct MineView: View {
     private func tabChip(_ k: String, _ t: String) -> some View {
         FocusTile(id: "mns-" + k, focus: $focus, label: "Sous-onglet " + t, tap: { sub = k }) { f in
             Text(t).font(P.font(22.5, .bold))
-                .foregroundStyle(f ? Color(red: 17 / 255, green: 17 / 255, blue: 17 / 255) : sub == k ? .white : .white.opacity(0.65))
+                .foregroundStyle(f ? Color.white : sub == k ? .white : .white.opacity(0.65))
                 .padding(.vertical, 12).padding(.horizontal, 27)
-                .background(Capsule().fill(f ? Color.white : sub == k ? Color.white.opacity(0.14) : .clear))
+                .background(Capsule().fill(P.sel(f, sub == k ? Color.white.opacity(0.14) : .clear)))
                 .scaleEffect(f ? 1.06 : 1)
         }
         .prefersDefaultFocus(sub == k, in: mineNS)
@@ -212,9 +212,9 @@ struct MineView: View {
             if picks.count >= 2 {
                 FocusTile(id: "mn-duel", focus: $focus, label: "Duel", tap: { startDuel() }) { f in
                     Text("⚔︎ Duel : départage les titres de cette envie").font(P.font(21.75, .bold))
-                        .foregroundStyle(f ? Color(red: 17 / 255, green: 17 / 255, blue: 17 / 255) : .white)
+                        .foregroundStyle(Color.white)
                         .padding(.vertical, 15).padding(.horizontal, 24)
-                        .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.08)))
+                        .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(P.sel(f, Color.white.opacity(0.08))))
                         .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Color.white.opacity(f ? 0 : 0.14), lineWidth: 1.5))
                         .scaleEffect(f ? 1.05 : 1)
                 }
@@ -242,9 +242,9 @@ struct MineView: View {
                 Text(m.label).font(P.font(21.75, .semibold))
                 Text("\(n)").font(P.font(18.75)).opacity(0.55)
             }
-            .foregroundStyle(f ? Color(red: 17 / 255, green: 17 / 255, blue: 17 / 255) : .white)
+            .foregroundStyle(Color.white)
             .padding(.vertical, 13.5).padding(.horizontal, 21)
-            .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(f ? Color.white : Color.white.opacity(j == mood ? 0.2 : 0.07)))
+            .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(P.sel(f, Color.white.opacity(j == mood ? 0.2 : 0.07))))
             .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Color.white.opacity(f ? 0 : 0.14), lineWidth: 1.5))
             .scaleEffect(f ? 1.06 : 1)
         }
@@ -273,9 +273,9 @@ struct MineView: View {
 
     private func smallButton(_ id: String, _ t: String, _ a: @escaping () -> Void) -> some View {
         FocusTile(id: id, focus: $focus, label: t, tap: a) { f in
-            Text(t).font(P.font(21, .bold)).foregroundStyle(f ? Color(red: 17 / 255, green: 17 / 255, blue: 17 / 255) : .white)
+            Text(t).font(P.font(21, .bold)).foregroundStyle(Color.white)
                 .padding(.vertical, 10.5).padding(.horizontal, 19.5)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.1)))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(P.sel(f, Color.white.opacity(0.1))))
         }
     }
 
@@ -302,7 +302,7 @@ struct MineView: View {
             .frame(maxWidth: .infinity).frame(height: 330)
             .background(Color(red: 0x1b / 255, green: 0x1e / 255, blue: 0x27 / 255))
             .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color.white, lineWidth: f ? 4.5 : 0))
+            .posterRing(f, 30)
             .scaleEffect(f ? 1.04 : 1)
             .shadow(color: .black.opacity(f ? 0.6 : 0), radius: 30, y: 21)
         }
@@ -386,7 +386,7 @@ struct MineView: View {
         .background(Color(red: 0x1b / 255, green: 0x1e / 255, blue: 0x27 / 255))
         .saturation(gone ? 0 : 1).brightness(gone ? -0.25 : 0)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white, lineWidth: f ? 4.5 : 0))
+        .posterRing(f, 18)
         .scaleEffect(f ? 1.08 : 1)
         .shadow(color: .black.opacity(f ? 0.6 : 0), radius: 21, y: 15)
     }
@@ -427,7 +427,7 @@ struct MineView: View {
                                 .background(RoundedRectangle(cornerRadius: 13.5, style: .continuous).fill(
                                     LinearGradient(colors: [Color(hue: P.hue(s.title), saturation: 0.55, brightness: 0.55), Color(hue: P.hue(s.title), saturation: 0.6, brightness: 0.22)],
                                                    startPoint: UnitPoint(x: 0.2, y: 0), endPoint: UnitPoint(x: 0.8, y: 1))))
-                                .overlay(RoundedRectangle(cornerRadius: 13.5, style: .continuous).stroke(Color.white, lineWidth: f ? 4.5 : 0))
+                                .posterRing(f, 13.5)
                                 .scaleEffect(f ? 1.06 : 1)
                         }
                         .padding(.bottom, 9)
@@ -553,7 +553,7 @@ struct MineView: View {
     // simulateur .mn-dbox : h2 28 → 42, affiches 280 × 360 → 420 × 540, « VS »
     private func duelView(_ d: MineDuel) -> some View {
         VStack(spacing: 0) {
-            Text("Duel · \(d.round) / \(d.max)").font(P.font(42, .bold)).padding(.bottom, 6)
+            Text("Duel · \(d.round) / \(d.max)").font(P.outfit(42, .light)).padding(.bottom, 6)
             Text("← ou → puis OK pour garder ton préféré").font(P.font(22.5)).opacity(0.7).padding(.bottom, 27)
             HStack(spacing: 45) {
                 duelCard(d, 0)
@@ -582,7 +582,7 @@ struct MineView: View {
             .frame(width: 420, height: 540)
             .background(Color(red: 0x1b / 255, green: 0x1e / 255, blue: 0x27 / 255))
             .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color.white, lineWidth: f ? 4.5 : 0))
+            .posterRing(f, 30)
             .scaleEffect(f ? 1.04 : 1)
             .shadow(color: .black.opacity(f ? 0.6 : 0), radius: 30, y: 21)
         }
@@ -592,12 +592,13 @@ struct MineView: View {
     private func optionsView(_ title: String, _ history: Bool, _ actions: [(String, () -> Void)]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(history ? "HISTORIQUE" : "MA LISTE").font(P.font(19.5, .bold)).tracking(2.5).opacity(0.75)
-            Text(title).font(P.font(48, .bold)).lineLimit(1).padding(.bottom, 12)
+            Text(title).font(P.outfit(48, .light)).lineLimit(1).padding(.bottom, 12)
             ForEach(Array(actions.enumerated()), id: \.offset) { i, a in
                 FocusTile(id: "mno-\(i)", focus: $focus, label: a.0, tap: a.1) { f in
-                    Text(a.0).font(P.font(28.5, .semibold)).foregroundStyle(f ? .black : .white)
+                    Text(a.0).font(P.font(28.5, .semibold)).foregroundStyle(Color.white)
                         .padding(.vertical, 18).padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.08)))
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(P.rowSel(f, Color.white.opacity(0.08))))
+                        .lightRing(f, 18)
                         .scaleEffect(f ? 1.02 : 1)
                 }
             }

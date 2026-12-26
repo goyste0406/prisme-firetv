@@ -99,7 +99,7 @@ struct MainTabView: View {
     private var mainBody: some View {
         NavigationStack {
             ZStack(alignment: .top) {
-                PrismeBackground()
+                PrismeBackground(ruban: ![.home, .films, .series, .live].contains(nav.tab))
                 Group {
                     switch nav.tab {
                     case .home: HomeAllView()
@@ -156,6 +156,7 @@ struct MainTabView: View {
             if let n = night { NightPill(text: n).padding(.top, 126).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).ignoresSafeArea().transition(.opacity).allowsHitTesting(false) }
         }
         .overlay { AppToastView() }
+        .overlay { Ouverture() }
         .overlay(alignment: .bottom) {
             // rappel TV arrivé à son heure (prisme ouvert) : le lancer ou fermer
             if let r = reminder {

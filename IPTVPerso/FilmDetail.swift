@@ -177,7 +177,7 @@ struct FilmDetailView: View {
                 Text("FILM" + (countryText.isEmpty ? "" : " · " + countryText.uppercased()))
                     .font(P.font(24, .bold)).tracking(3.4).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                     .padding(.bottom, 15).opacity(peek ? 0.14 : 1)
-                BigTitle(text: title, face: face).padding(.bottom, 18).opacity(peek ? 0.14 : 1)
+                TitleArt(logo: fiche?.logo ?? "", title: title, maxW: 820, maxH: 210) { BigTitle(text: title, face: face) }.padding(.bottom, 18).opacity(peek ? 0.14 : 1)
                 meta.padding(.bottom, 19)
                 if let w = why.first { whyChip(w).padding(.bottom, 17) }
                 if !plot.isEmpty {
@@ -607,7 +607,7 @@ struct ActorSheet: View {
                         CastCircle(name: actor.n, role: "", photo: actor.p).scaleEffect(0.8).frame(width: 180, height: 200)
                         VStack(alignment: .leading, spacing: 6) {
                             Text("DANS TON ABONNEMENT").font(P.font(18, .bold)).tracking(2).foregroundStyle(P.faint)
-                            Text(actor.n).font(P.font(54, .bold))
+                            Text(actor.n).font(P.outfit(54, .light))
                             Text(done ? (list.isEmpty && list2.isEmpty ? "Aucun autre titre avec cet acteur chez tes fournisseurs (d'après les fiches déjà téléchargées)." : "\(list.count + list2.count) titre\(list.count + list2.count > 1 ? "s" : "")") : "Recherche…")
                                 .font(P.font(23)).foregroundStyle(P.dim)
                         }

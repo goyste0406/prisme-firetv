@@ -389,9 +389,10 @@ struct PanelHeroView: View {
             if let t = trailerLayer { t }
             LinearGradient(colors: [P.room.opacity(0.95), P.room.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)
             LinearGradient(colors: [.black.opacity(0.6), .clear, .clear, P.room], startPoint: .top, endPoint: .bottom)
+            Ruban(.une).offset(y: 120)
             VStack(alignment: .leading, spacing: 16) {
                 SlideTag(text: s.tag, k: s.k)
-                Text(s.title).font(s.soon != nil ? TitleFace.bebas.font(110) : P.font(93, .bold))
+                Text(s.title).font(s.soon != nil ? TitleFace.bebas.font(110) : P.outfit(93, .light))
                     .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: 1250, alignment: .leading)
                 HStack(spacing: 18) { metaRow }.font(P.font(22.5, .medium)).foregroundStyle(P.dim)
                 subText.font(P.font(22.5)).foregroundStyle(.white.opacity(0.85)).lineLimit(3).frame(maxWidth: 1000, alignment: .leading)
@@ -412,7 +413,7 @@ struct PanelHeroView: View {
             .padding(.top, 220)
             if count > 1 {
                 HStack(spacing: 8) {
-                    ForEach(0..<count, id: \.self) { i in Capsule().fill(.white.opacity(i == index ? 1 : 0.35)).frame(width: i == index ? 34 : 10, height: 10) }
+                    ForEach(0..<count, id: \.self) { i in Capsule().fill(i == index ? AnyShapeStyle(P.spectrum) : AnyShapeStyle(Color.white.opacity(0.35))).frame(width: i == index ? 34 : 10, height: 10) }
                     Text("\(index + 1) / \(count)").font(P.font(20, .semibold)).foregroundStyle(P.dim).padding(.leading, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 120).padding(.bottom, 190)

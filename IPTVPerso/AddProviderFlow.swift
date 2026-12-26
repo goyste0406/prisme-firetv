@@ -44,7 +44,7 @@ struct AddProviderFlow: View {
         ZStack(alignment: .topLeading) {
             PrismeBackground(tint: step >= 2 ? Provider.colors[color] : nil)
             HStack(spacing: 34) {
-                Text(firstLaunch && store.providers.filter({ $0.id != newID }).isEmpty ? "Bienvenue sur prisme" : "Ajouter un fournisseur").font(P.font(49, .bold))
+                Text(firstLaunch && store.providers.filter({ $0.id != newID }).isEmpty ? "Bienvenue sur prisme" : "Ajouter un fournisseur").font(P.outfit(49, .light))
                 Spacer()
                 stepsBar
             }
@@ -637,7 +637,7 @@ struct WayCardLabel: View {
 
 private struct RecBadge: View {
     @Environment(\.isFocused) var f
-    var body: some View { RoundedRectangle(cornerRadius: 13).fill(f ? Color(red: 0.84, green: 0.96, blue: 0.89) : Color(red: 0.47, green: 0.86, blue: 0.63).opacity(0.2)) }
+    var body: some View { RoundedRectangle(cornerRadius: 13).fill(f ? Color(red: 0.47, green: 0.86, blue: 0.63).opacity(0.3) : Color(red: 0.47, green: 0.86, blue: 0.63).opacity(0.2)) }
 }
 
 struct WayCardStyle: ButtonStyle {
@@ -646,8 +646,9 @@ struct WayCardStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color(red: 0.07, green: 0.07, blue: 0.09) : .white)
-                .background(RoundedRectangle(cornerRadius: 45, style: .continuous).fill(f ? Color.white : Color.white.opacity(0.06)))
+            c.label.foregroundStyle(Color.white)
+                .background(RoundedRectangle(cornerRadius: 45, style: .continuous).fill(P.rowSel(f, Color.white.opacity(0.06))))
+                .lightRing(f, 45)
                 .overlay(RoundedRectangle(cornerRadius: 45, style: .continuous).stroke(Color.white.opacity(f ? 0 : 0.1), lineWidth: 1.5))
                 .scaleEffect(f ? 1.04 : 1).shadow(color: .black.opacity(f ? 0.45 : 0), radius: 38, y: 34)
                 .animation(.easeOut(duration: 0.16), value: f)
@@ -664,9 +665,9 @@ struct CatTabStyle: ButtonStyle {
         let selected: Bool
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color(red: 0.07, green: 0.07, blue: 0.09) : .white)
+            c.label.foregroundStyle(Color.white)
                 .padding(.horizontal, 30).padding(.vertical, 17)
-                .background(Capsule().fill(f ? Color.white : Color.white.opacity(selected ? 0.24 : 0.1)))
+                .background(Capsule().fill(P.sel(f, Color.white.opacity(selected ? 0.24 : 0.1))))
                 .animation(.easeOut(duration: 0.15), value: f)
         }
     }

@@ -160,7 +160,7 @@ struct ChannelClassView: View {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
                 Text("RÉGLAGES › FOURNISSEURS").font(P.font(21, .bold)).tracking(3).foregroundStyle(.white.opacity(0.6))
-                Text("Classement des chaînes TV").font(P.font(52, .bold))
+                Text("Classement des chaînes TV").font(P.outfit(52, .light))
                 Text("catégorie de chaque chaîne, raison du classement et sources · Retour pour fermer").font(P.font(23)).foregroundStyle(P.dim)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
@@ -236,7 +236,7 @@ struct IncidentLogView: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18) {
                 Text("RÉGLAGES › FOURNISSEURS").font(P.font(21, .bold)).tracking(3).foregroundStyle(.white.opacity(0.6))
-                Text("Journal des incidents").font(P.font(52, .bold))
+                Text("Journal des incidents").font(P.outfit(52, .light))
                 Text("à montrer à ton fournisseur si ça se répète · Retour pour fermer").font(P.font(23)).foregroundStyle(P.dim)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -282,7 +282,7 @@ struct ProviderManageView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("GÉRER LE FOURNISSEUR").font(P.font(22, .bold)).tracking(3).foregroundStyle(.white.opacity(0.6)).padding(.leading, 34)
-                        Text(p.name).font(P.font(75, .bold)).padding(.leading, 34).padding(.top, 8).padding(.bottom, 24)
+                        Text(p.name).font(P.outfit(75, .light)).padding(.leading, 34).padding(.top, 8).padding(.bottom, 24)
                         group {
                             SettingLine(title: "Serveur", value: (p.expires.map { "expire le " + Fmt.date($0) } ?? ""))
                                 .overlay(alignment: .bottomLeading) { Text(LinkInfo.host(p.account.baseURL) + " · " + p.username).font(P.font(21)).opacity(0.55).padding(.leading, 24).padding(.bottom, 12) }
@@ -424,7 +424,7 @@ struct FrenchCatsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         Text("GÉRER LE FOURNISSEUR › CATÉGORIES FRANÇAISES").font(P.font(22, .bold)).tracking(3).foregroundStyle(.white.opacity(0.6)).padding(.leading, 34)
-                        Text(p.name).font(P.font(75, .bold)).padding(.leading, 34).padding(.top, 8).padding(.bottom, 10)
+                        Text(p.name).font(P.outfit(75, .light)).padding(.leading, 34).padding(.top, 8).padding(.bottom, 10)
                         Text("Langue du contenu : " + p.langMode.label + ". Comment prisme trie : un repère FR, VF, VFF, VFQ, VOSTFR ou TRUEFRENCH dans le nom, un nom écrit en français, un pays francophone, sinon les titres de la catégorie.")
                             .font(P.font(22)).opacity(0.6).padding(.horizontal, 34).padding(.bottom, 20)
                         HStack(spacing: 12) {
@@ -558,7 +558,7 @@ struct ProviderEditView: View {
         ZStack {
             PrismeBackground(tint: Provider.colors[color % Provider.colors.count])
             VStack(alignment: .leading, spacing: 22) {
-                Text("Modifier " + (store.provider(pid)?.name ?? "")).font(P.font(49, .bold))
+                Text("Modifier " + (store.provider(pid)?.name ?? "")).font(P.outfit(49, .light))
                 PVField(label: "Nom", text: $name, placeholder: "ex. Lune").focused($focus, equals: "name")
                 PVField(label: "Adresse du serveur", text: $server, placeholder: "http://monserveur.com:8080", hint: LinkInfo.urlHint(server))
                 PVField(label: "Utilisateur", text: $user, placeholder: "ton identifiant")
@@ -649,10 +649,10 @@ struct PVButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) var enabled
         var body: some View {
             c.label.font(P.font(30, .semibold)).lineLimit(1)
-                .foregroundStyle(f || primary ? Color(red: 0.07, green: 0.07, blue: 0.09) : .white)
+                .foregroundStyle(Color.white)
                 .padding(.horizontal, 41).frame(minHeight: 82)
-                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(f ? Color.white : (primary ? Color.white.opacity(0.9) : Color.white.opacity(0.06))))
-                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(f || primary ? Color.clear : Color.white.opacity(0.28), lineWidth: 1.5))
+                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(P.sel(f, (primary ? P.row : Color.white.opacity(0.06)))))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(primary ? AnyShapeStyle(P.spectrum) : AnyShapeStyle(Color.white.opacity(f ? 0 : 0.28)), lineWidth: primary ? 3 : 1.5))
                 .opacity(enabled ? 1 : 0.4)
                 .scaleEffect(f ? 1.05 : 1).shadow(color: .black.opacity(f ? 0.4 : 0), radius: 24, y: 12)
                 .animation(.easeOut(duration: 0.16), value: f)
@@ -704,9 +704,10 @@ struct PVItemStyle: ButtonStyle {
         let c: ButtonStyleConfiguration
         @Environment(\.isFocused) var f
         var body: some View {
-            c.label.foregroundStyle(f ? Color(red: 0.07, green: 0.07, blue: 0.09) : .white).environment(\.colorScheme, f ? .light : .dark)
+            c.label.foregroundStyle(Color.white).environment(\.colorScheme, .dark)
                 .padding(.horizontal, 30).padding(.vertical, 18).frame(minHeight: 101).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(f ? Color.white : Color.clear))
+                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(P.rowSel(f, Color.clear)))
+                .lightRing(f, 26)
                 .animation(.easeOut(duration: 0.15), value: f)
         }
     }
@@ -717,7 +718,7 @@ struct PVSwitch: View {
     var body: some View {
         ZStack(alignment: on ? .trailing : .leading) {
             // simulateur (.sw) : éteint = fond sombre translucide, visible aussi sur une ligne sélectionnée (blanche)
-            Capsule().fill(on ? Color(red: 0.2, green: 0.78, blue: 0.35) : Color.black.opacity(0.22)).frame(width: 94, height: 56)
+            Capsule().fill(P.sel(on, Color.white.opacity(0.17))).frame(width: 94, height: 56)
             Circle().fill(.white).frame(width: 45, height: 45).shadow(color: .black.opacity(0.3), radius: 4, y: 2).padding(5.5)
         }
         .animation(.easeOut(duration: 0.2), value: on)

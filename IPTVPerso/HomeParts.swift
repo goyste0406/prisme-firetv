@@ -12,7 +12,7 @@ struct HomeHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             if let icon { Image(systemName: icon).font(P.font(28, .semibold)).foregroundStyle(P.ink) }
-            Text(title).font(P.font(33, .bold)).foregroundStyle(P.ink)
+            Text(title).font(P.outfit(37, .light)).foregroundStyle(P.ink)
             if let sub, !sub.isEmpty { Text(sub).font(P.font(20)).foregroundStyle(P.faint).lineLimit(1) }
         }
         .padding(.horizontal, 120)
@@ -58,7 +58,7 @@ struct WideCard: View {
                 Text(sub).font(P.font(18)).opacity(0.75).lineLimit(1).padding(.top, 3)
                 if let chip { Text(chip).font(P.font(15, .bold)).padding(.horizontal, 9).padding(.vertical, 3).background(P.chip.opacity(0.45), in: RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).stroke(P.chip, lineWidth: 1)).padding(.top, 8) }
                 if let progress {
-                    ProgressLine(value: progress, color: .white).frame(height: 5).padding(.top, 10)
+                    ProgressLine(value: progress).frame(height: 5).padding(.top, 10)
                 }
             }
             .foregroundStyle(.white).padding(20)
@@ -437,7 +437,7 @@ struct CollectionGridView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(kicker).font(P.font(20, .bold)).tracking(2).foregroundStyle(P.faint)
-                Text(title).font(P.font(56, .bold)).foregroundStyle(P.ink)
+                Text(title).font(P.outfit(56, .light)).foregroundStyle(P.ink)
                 if !why.isEmpty { Text(why).font(P.font(23)).foregroundStyle(P.dim) }
                 HStack(spacing: 14) {
                     ForEach(0..<CollectionGridView.sorts.count, id: \.self) { i in
