@@ -12,7 +12,7 @@ host_network: true
 # ambiance cinéma : lire et régler les lampes choisies dans prisme
 homeassistant_api: true
 hassio_api: false
-webui: "http://[HOST]:8127/"
+webui: "http://[HOST]:[PORT:8127]/"
 watchdog: "http://[HOST]:8127/etat"
 options:
   mcp_token: ""
