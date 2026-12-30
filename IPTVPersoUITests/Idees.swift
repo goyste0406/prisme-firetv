@@ -103,11 +103,16 @@ extension Visite {
         for _ in 0..<6 where !focused().contains("reste") || focused().contains("source") { press(.down) }
         shot("G9a-univers"); press(.select); Thread.sleep(forTimeInterval: 4); shot("G9b-eventail")
         XCTAssertTrue(focused().contains("DIRECT") && !focused().contains("(rien)"), "éventail ouvert : une carte est sélectionnée : " + focused())
-        press(.select); Thread.sleep(forTimeInterval: 9); shot("G9c-direct", focus: false)
-        back(); back(); Thread.sleep(forTimeInterval: 1)
+        // programme commencé avec replay : la question s'affiche par-dessus l'éventail, avec un bouton sélectionné
+        press(.select); Thread.sleep(forTimeInterval: 2); shot("G9c-question-sur-eventail")
+        XCTAssertTrue(focused().contains("Rejoindre") || focused().contains("Depuis le début"), "question visible par-dessus l'éventail : " + focused())
+        press(.select); Thread.sleep(forTimeInterval: 9); shot("G9d-direct-depuis-eventail", focus: false)
+        XCTAssertFalse(app.staticTexts["Généraliste"].firstMatch.exists && focused().contains("(rien)"), "la chaîne s'est lancée")
         // depuis le programme mis en avant : la chaîne se lance directement
         relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: 45)
-        press(.down); shot("G9d-en-tete"); press(.select); Thread.sleep(forTimeInterval: 13); shot("G9e-direct-glisse-bas", focus: false)
+        press(.down); press(.select); Thread.sleep(forTimeInterval: 2)
+        if app.buttons["st-live"].firstMatch.exists { for _ in 0..<3 where !focused().contains("Rejoindre") { press(.right) }; press(.select) }
+        Thread.sleep(forTimeInterval: 13); shot("G9e-direct-glisse-bas", focus: false)
         XCTAssertTrue(app.staticTexts["Chaînes"].firstMatch.waitForExistence(timeout: 12), "en direct, glisser vers le bas ouvre la liste des chaînes")
     }
 

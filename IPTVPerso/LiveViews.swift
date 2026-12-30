@@ -68,6 +68,16 @@ struct LiveHomeView: View {
             }
         }
         .disabled(deck != nil || askStart != nil || askSource != nil)
+        // l'éventail d'abord : « Depuis le début ? » et « Quelle source ? » s'ouvrent par-dessus lui. Dans l'autre ordre, ces fenêtres
+        // restaient cachées derrière et OK sur une chaîne de l'éventail semblait ne rien faire.
+        .overlay {
+            if let d = deck {
+                ChannelFan(title: d.title, icon: d.icon, channels: d.channels, sources: sourceCounts, play: play, close: { deck = nil })
+                    .disabled(askStart != nil || askSource != nil)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.3), value: deck?.id)
         .overlay {
             if let s = askStart {
                 LiveStartModal(a: s.a, univers: LiveIndex.entry(s.list[s.i])?.univers.label ?? "",
@@ -92,13 +102,6 @@ struct LiveHomeView: View {
             Button("Pas maintenant", role: .cancel) {}
         }
         .animation(.easeOut(duration: 0.25), value: askStart?.a.id)
-        .overlay {
-            if let d = deck {
-                ChannelFan(title: d.title, icon: d.icon, channels: d.channels, sources: sourceCounts, play: play, close: { deck = nil })
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.3), value: deck?.id)
         .ignoresSafeArea(edges: .top)
         // Retour depuis une catégorie (Info, Sport…) ou une autre rubrique de la colonne : revenir à l'accueil
         // de la TV en direct, au lieu de quitter prisme (seulement depuis l'accueil, Retour garde son effet habituel)
