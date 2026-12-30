@@ -81,6 +81,13 @@ jobs:
       - name: Visite (télécommande + captures)
         run: |
           mkdir -p shots
+          # gestes en direct : relever ce que fait l'appli (fil principal) pendant l'ouverture d'une chaîne, pour trouver un blocage
+          if [ "${{ inputs.seulement }}" = gestestv ]; then
+            (for i in $(seq 1 1200); do grep -q "G9d" shots/focus.txt 2>/dev/null && break; sleep 5; done
+             sleep 40
+             for i in $(seq 1 14); do P=$(pgrep -f "Bundle/Application/.*\.app/" | while read p; do ps -o pid=,command= -p "$p"; done | grep -v Runner | grep -v PlugIns | awk '{print $1}' | head -1)
+               [ -n "$P" ] && sample "$P" 1 -file "shots/fil-$(printf %02d $i).txt" >/dev/null 2>&1; sleep 7; done) &
+          fi
           set -o pipefail
           TEST_RUNNER_SHOTS="$PWD/shots" TEST_RUNNER_ONLY="${{ inputs.seulement }}" xcodebuild -workspace IPTVPerso.xcworkspace -scheme IPTVPerso -configuration ${{ inputs.seulement == 'lot3g' && 'Release' || 'Debug' }} \
             -destination "id=$UDID" -derivedDataPath build-sim -resultBundlePath visite.xcresult \
