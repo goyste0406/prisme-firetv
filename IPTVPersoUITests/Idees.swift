@@ -78,6 +78,27 @@ extension Visite {
         XCTAssertTrue(until("Terminer", .up, 3), focused()); press(.select); Thread.sleep(forTimeInterval: 6); shot("L6-prisme"); XCTAssertFalse(seen("bienvenue-titre", 1))
     }
 
+    /// Pavé tactile dans le lecteur : glissements (joués par l'appli, le simulateur ne sait pas glisser), OK court et OK maintenu
+    func gestes() {
+        func txt(_ t: String, _ s: Double = 12) -> Bool { app.staticTexts[t].firstMatch.waitForExistence(timeout: s) }
+        func film(_ id: String, _ g: String, _ wait: Double) { relaunch(["-prisme.debug.open", id, "-prisme.debug.glisse", g], wait: 16); press(.select); Thread.sleep(forTimeInterval: wait) }
+        // vers le haut : les raccourcis, et seulement eux ; puis ↑ : tous les réglages
+        film("film:demo:1000", "u8", 11); shot("G1-glisse-haut", focus: false); XCTAssertTrue(txt("Raccourcis"), "glisser vers le haut ouvre les raccourcis")
+        press(.up); Thread.sleep(forTimeInterval: 1); shot("G2-haut-encore", focus: false); XCTAssertFalse(txt("Raccourcis", 1), "↑ encore : tous les réglages")
+        // vers le bas : les options ; puis ↑ : les raccourcis
+        film("film:demo:1000", "d8", 11); shot("G3-glisse-bas", focus: false); XCTAssertTrue(focused().contains("dit"), "glisser vers le bas : " + focused())
+        press(.up); Thread.sleep(forTimeInterval: 1); shot("G4-options-puis-haut", focus: false); XCTAssertTrue(txt("Raccourcis"), "↑ depuis les options")
+        // côté : la barre d'abord, puis l'avance (captures)
+        film("film:demo:1000", "r12,r13", 12.5); shot("G5-glisse-droite-1", focus: false); Thread.sleep(forTimeInterval: 2); shot("G6-glisse-droite-2", focus: false)
+        // OK court : pause ; OK maintenu : les raccourcis, sans rien valider en relâchant
+        film("film:demo:1000", "", 6); press(.select); Thread.sleep(forTimeInterval: 1); shot("G7-ok-court", focus: false); XCTAssertFalse(txt("Raccourcis", 1), "OK court n'ouvre pas les réglages")
+        press(.select); Thread.sleep(forTimeInterval: 1); remote.press(.select, forDuration: 1.2); Thread.sleep(forTimeInterval: 1); shot("G8-ok-maintenu", focus: false)
+        XCTAssertTrue(txt("Raccourcis"), "OK maintenu ouvre les raccourcis")
+        // télé en direct : vers le bas, la liste des chaînes
+        relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: 24)
+        press(.down, 2); press(.select); Thread.sleep(forTimeInterval: 2); press(.select); Thread.sleep(forTimeInterval: 13); shot("G9-direct-glisse-bas", focus: false)
+    }
+
     /// « Ça ne marche pas » : film avec deux sources, puis épisode ; captures sans lecture du focus pendant la vidéo
     func panne() {
         relaunch(["-prisme.debug.open", "film:demo:1016", "-prisme.debug.trial", "1"], wait: 16)

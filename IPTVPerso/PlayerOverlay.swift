@@ -15,6 +15,9 @@ final class PlayerUI: ObservableObject {
 
     @Published var panel: Panel = .none
     @Published var osd = true
+    /// ouvert par un glissement ou par OK maintenu : la fin du geste ne doit pas passer aussitôt au panneau suivant
+    var slideOpened = Date.distantPast
+    var settled: Bool { Date().timeIntervalSince(slideOpened) > 0.7 }
     /// ↓ : la sélection va sur « Qu'a-t-il dit ? »
     @Published var options = false
     @Published var loading = true
@@ -40,7 +43,7 @@ final class PlayerUI: ObservableObject {
     @Published var toast: String?
     @Published var sleepLeft: Int?
     @Published var message: String?
-    @Published var hint = "↑ raccourcis puis tous les réglages · ↓ options · ⏯ pause · Retour ×2 : quitter"
+    @Published var hint = "Glisse ou appuie : ↑ réglages · ↓ options · OK maintenu : réglages · Retour ×2 : quitter"
     /// l'aide ne s'affiche que quelques secondes, à l'ouverture du lecteur (demande de Steven : interface sobre)
     @Published var hintVisible = true
     // TV en direct
@@ -291,8 +294,8 @@ struct PlayerOverlay: View {
             }
             .padding(.top, 22)
             if m.hintVisible {
-                Text(m.live ? "↑ raccourcis puis chaînes · ↓ chaînes · ⏯ pause · Retour ×2 : quitter"
-                     : m.series ? "↑ raccourcis puis épisodes · ↓ options · ⏯ pause · Retour ×2 : quitter" : m.hint)
+                Text(m.live ? "Glisse ou appuie : ↑ réglages · ↓ chaînes · OK maintenu : réglages · Retour ×2 : quitter"
+                     : m.series ? "Glisse ou appuie : ↑ réglages et épisodes · ↓ options · OK maintenu : réglages · Retour ×2 : quitter" : m.hint)
                     .font(P.font(21)).foregroundStyle(.white.opacity(0.6)).padding(.top, 10).transition(.opacity)
             }
             if !m.live {
@@ -328,6 +331,8 @@ struct PlayerOverlay: View {
         }
         .padding(.leading, 86).padding(.trailing, 86 + right).padding(.bottom, 58)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        // depuis « Qu'a-t-il dit ? », vers le haut : les raccourcis (avant, il fallait d'abord faire Retour)
+        .onMoveCommand { d in if d == .up, m.options, m.settled { m.options = false; m.slideOpened = Date(); m.panel = .shortcuts } }
         .onExitCommand { m.back("swiftui") }
     }
 
@@ -370,7 +375,7 @@ struct PlayerOverlay: View {
             .padding(28).frame(width: 565)
             .background(panelBG(36))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 37).padding(.bottom, 37)
-            .onMoveCommand { d in if d == .up, focus == m.shortcuts.first { m.panel = .full } }
+            .onMoveCommand { d in if d == .up, m.settled, focus == m.shortcuts.first { m.panel = .full } }
             .onExitCommand { m.back("swiftui") }
         default:
             VStack(alignment: .leading, spacing: 0) {

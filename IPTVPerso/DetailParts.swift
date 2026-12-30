@@ -307,6 +307,8 @@ struct TrailerStage: View {
         .onReceive(timer) { _ in
             if shown, !bg.paused, bg.playing, Date().timeIntervalSince(seen) > 4 { shown = false }
         }
+        // commandes masquées : glisser vers le haut ou le bas les réaffiche aussi (aucune case dans ces directions)
+        .onMoveCommand { _ in wake() }
         .onPlayPauseCommand { bg.toggle(); wake() }
         .onExitCommand { close() }
         .accessibilityIdentifier("trailer-stage")

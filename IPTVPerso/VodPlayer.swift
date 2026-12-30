@@ -140,6 +140,11 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     private var host: UIHostingController<PlayerOverlay>!
     private var watch: AnyCancellable?
     private var wasInteractive = false
+    /// pavé tactile : glissements, et clic sur un bord (1re télécommande)
+    private let touchPad = RemoteTouch()
+    private var lastArrow = Date.distantPast
+    /// OK enfoncé : appui court = pause ou bandeau ; maintenu = les réglages
+    private var holdWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
     private var saveTimer: Timer?
     private var minuteTimer: Timer?
@@ -256,6 +261,11 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
                 self.setNeedsFocusUpdate(); self.updateFocusIfNeeded()
             }
         }
+
+        touchPad.isOn = { [weak self] in self.map { !$0.ui.interactive } ?? false }
+        touchPad.onGlide = { [weak self] d in self?.glide(d) }
+        touchPad.attach(to: view)
+        debugGlides()
 
         player.drawable = videoView
         player.delegate = self
@@ -463,26 +473,75 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         if ui.card == .intro, ui.message == nil, press.type == .select { skipIntro(); return }
         switch press.type {
         case .menu: return   // Retour : traité par shortBack() (via SwiftUI)
+        case .leftArrow, .rightArrow, .upArrow, .downArrow: lastArrow = Date(); arrow(press.type)
+        case .select where (cutDone || bedDone) && !player.isPlaying:
+            closeWork?.cancel(); ui.message = nil; player.play(); showOSD()
+        case .select where failed: trouble("image")
+        case .select:
+            if let e = RemoteTouch.edge() { arrow(e); return }
+            // OK maintenu : les réglages. C'est le secours si un glissement n'est pas reconnu, quelle que soit la télécommande.
+            holdWork?.cancel()
+            let w = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.holdWork = nil
+                if !self.ui.interactive { self.openShortcuts() }
+            }
+            holdWork = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: w)
+        case .playPause: togglePause()
+        default: super.pressesBegan(presses, with: event)
+        }
+    }
+
+    private func openShortcuts() { ui.slideOpened = Date(); ui.panel = .shortcuts; ui.osd = true }
+
+    /// Une flèche, d'où qu'elle vienne : couronne, bord du pavé, glissement, télécommande de l'iPhone.
+    private func arrow(_ t: UIPress.PressType) {
+        switch t {
         case .leftArrow where isLive, .rightArrow where isLive: showOSD()
         case .leftArrow: seek(-Double(AppPrefs.skip))
         case .rightArrow: seek(Double(AppPrefs.skip))
         case .upArrow: ui.panel = .shortcuts; ui.osd = true
         case .downArrow where isLive: ui.panel = .full; ui.osd = true     // TV : la liste des chaînes
         case .downArrow: ui.options = true; ui.osd = true
-        case .select where (cutDone || bedDone) && !player.isPlaying:
-            closeWork?.cancel(); ui.message = nil; player.play(); showOSD()
-        case .select where failed: trouble("image")
-        case .select: if ui.osd { togglePause() } else { showOSD() }
-        case .playPause: togglePause()
-        default: super.pressesBegan(presses, with: event)
+        default: break
+        }
+    }
+
+    /// Glissement du doigt sur le pavé. Haut et bas comme les flèches. Gauche et droite : un doigt qui frôle le pavé ne doit
+    /// pas faire sauter le film, donc le premier geste affiche la barre et les suivants avancent ou reculent.
+    private func glide(_ t: UIPress.PressType) {
+        // la couronne vient d'envoyer cette flèche : le doigt a seulement bougé en appuyant
+        guard Date().timeIntervalSince(lastArrow) > 0.35, holdWork == nil else { return }
+        ui.log("glissement \(t.rawValue)")
+        noteInput()
+        if ui.cardActive, ui.message == nil { cardPress(t); return }
+        if t == .leftArrow || t == .rightArrow, !ui.osd { showOSD(); return }
+        ui.slideOpened = Date()
+        arrow(t)
+    }
+
+    /// Test automatique seulement (le simulateur ne sait pas glisser) : « u8,d12 » = glisser vers le haut à 8 s, vers le bas à 12 s
+    private func debugGlides() {
+        guard let a = Debug.arg("prisme.debug.glisse") else { return }
+        let k: [Character: UIPress.PressType] = ["u": .upArrow, "d": .downArrow, "l": .leftArrow, "r": .rightArrow]
+        for s in a.split(separator: ",") {
+            guard let c = s.first, let t = k[c], let n = Double(s.dropFirst()) else { continue }
+            DispatchQueue.main.asyncAfter(deadline: .now() + n) { [weak self] in if let self, self.touchPad.isOn() { self.glide(t) } }
         }
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.first?.type == .select, let w = holdWork {
+            w.cancel(); holdWork = nil
+            if !ui.interactive { if ui.osd { togglePause() } else { showOSD() } }
+            return
+        }
         guard let press = presses.first, press.type == .menu else { return super.pressesEnded(presses, with: event) }
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.first?.type == .select { holdWork?.cancel(); holdWork = nil }
         guard let press = presses.first, press.type == .menu else { return super.pressesCancelled(presses, with: event) }
     }
 
