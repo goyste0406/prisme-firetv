@@ -81,15 +81,6 @@ jobs:
       - name: Visite (télécommande + captures)
         run: |
           mkdir -p shots
-          # ouvertures répétées d'une chaîne : le test écrit « BLOC n » quand l'appli ne répond plus ; on relève alors tous ses fils
-          if [ "${{ inputs.seulement }}" = bloctv ]; then
-            (for i in $(seq 1 3000); do
-               if [ -f shots/bloc-demande.txt ]; then N=$(cat shots/bloc-demande.txt); rm -f shots/bloc-demande.txt
-                 P=$(xcrun simctl spawn "$UDID" launchctl list | grep "com.steven.iptvperso" | grep -vi "runner\|uitests\|topshelf" | awk '{print $1}' | grep -E "^[0-9]+$" | head -1)
-                 echo "$N pid=$P charge=$(sysctl -n vm.loadavg)" >> shots/bloc-suivi.txt
-                 [ -n "$P" ] && { ps -o %cpu=,stat= -p "$P" >> shots/bloc-suivi.txt; sudo sample "$P" 2 -file "shots/fil-$N.txt" >> shots/bloc-suivi.txt 2>&1; sudo chmod a+r shots/fil-*.txt; }
-               fi; sleep 1; done) &
-          fi
           set -o pipefail
           TEST_RUNNER_SHOTS="$PWD/shots" TEST_RUNNER_ONLY="${{ inputs.seulement }}" xcodebuild -workspace IPTVPerso.xcworkspace -scheme IPTVPerso -configuration ${{ inputs.seulement == 'lot3g' && 'Release' || 'Debug' }} \
             -destination "id=$UDID" -derivedDataPath build-sim -resultBundlePath visite.xcresult \
@@ -124,6 +115,7 @@ jobs:
           C=$(xcrun simctl get_app_container "$UDID" com.steven.iptvperso data 2>/dev/null || true)
           [ -n "$C" ] && cp "$C/Documents/classement-tv.txt" jpg/ 2>/dev/null || true
           [ -n "$C" ] && cp "$C/Documents/mesures.txt" jpg/ 2>/dev/null || true
+          [ -n "$C" ] && cp "$C/Documents/fige.txt" jpg/ 2>/dev/null || true
           [ -n "$C" ] && cp "$C/Documents/donnees.txt" jpg/ 2>/dev/null || true
           # lot 6 : ce que l'appli a écrit pour le module Top Shelf (boîte partagée)
           G=$(xcrun simctl get_app_container "$UDID" com.steven.iptvperso group.com.steven.iptvperso 2>/dev/null || true)

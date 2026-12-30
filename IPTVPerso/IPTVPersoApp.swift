@@ -12,6 +12,7 @@ struct IPTVPersoApp: App {
         PerfLog.startMemSampler()
         DiagLog.start()
         ListFiles.purgeOld()
+        FreezeWatch.start()
         Debug.legacySeedBeforeStores()
         if Debug.arg("prisme.debug.welcome") != nil { UserDefaults.standard.set(true, forKey: WelcomeFlow.todoKey) }
     }
