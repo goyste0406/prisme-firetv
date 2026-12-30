@@ -94,11 +94,21 @@ extension Visite {
         film("film:demo:1000", "", 6); press(.select); Thread.sleep(forTimeInterval: 1); shot("G7-ok-court", focus: false); XCTAssertFalse(txt("Raccourcis", 1), "OK court n'ouvre pas les réglages")
         press(.select); Thread.sleep(forTimeInterval: 1); remote.press(.select, forDuration: 1.2); Thread.sleep(forTimeInterval: 1); shot("G8-ok-maintenu", focus: false)
         XCTAssertTrue(txt("Raccourcis"), "OK maintenu ouvre les raccourcis")
-        // télé en direct : vers le bas, la liste des chaînes
-        relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: 24)
-        for _ in 0..<6 where !focused().contains("Généraliste") && !focused().contains("DIRECT") { press(.down) }
-        press(.select); Thread.sleep(forTimeInterval: 3); press(.select); Thread.sleep(forTimeInterval: 13); shot("G9-direct-glisse-bas", focus: false)
-        XCTAssertTrue(txt("Chaînes"), "en direct, glisser vers le bas ouvre la liste des chaînes")
+        gestesDirect()
+    }
+
+    /// TV en direct : éventail ouvert dès le lancement (import en cours) avec une carte sélectionnée ; glisser vers le bas = chaînes
+    func gestesDirect() {
+        relaunch(["-prisme.debug.tab", "live"], wait: 24)
+        for _ in 0..<6 where !focused().contains("reste") || focused().contains("source") { press(.down) }
+        shot("G9a-univers"); press(.select); Thread.sleep(forTimeInterval: 4); shot("G9b-eventail")
+        XCTAssertTrue(focused().contains("DIRECT") && !focused().contains("(rien)"), "éventail ouvert : une carte est sélectionnée : " + focused())
+        press(.select); Thread.sleep(forTimeInterval: 9); shot("G9c-direct", focus: false)
+        back(); back(); Thread.sleep(forTimeInterval: 1)
+        // depuis le programme mis en avant : la chaîne se lance directement
+        relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: 45)
+        press(.down); shot("G9d-en-tete"); press(.select); Thread.sleep(forTimeInterval: 13); shot("G9e-direct-glisse-bas", focus: false)
+        XCTAssertTrue(app.staticTexts["Chaînes"].firstMatch.waitForExistence(timeout: 12), "en direct, glisser vers le bas ouvre la liste des chaînes")
     }
 
     /// « Ça ne marche pas » : film avec deux sources, puis épisode ; captures sans lecture du focus pendant la vidéo

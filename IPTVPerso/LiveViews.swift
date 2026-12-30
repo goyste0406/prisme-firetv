@@ -670,6 +670,7 @@ struct ChannelFan: View {
                 .focusSection()
                 Button(action: close) { Label("Refermer", systemImage: "xmark").font(P.font(25, .semibold)).padding(.horizontal, 10) }
                     .buttonStyle(GlassStyle(radius: 18, minH: 69))
+                    .focused($foc, equals: -1)
                     .padding(.leading, 210)
                     .focusSection()
             }
@@ -678,7 +679,9 @@ struct ChannelFan: View {
         .onExitCommand { close() }
         .onAppear {
             shown = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { foc = 0 }
+            // plusieurs essais : si l'Apple TV est occupée (import en cours), les cartes ne sont pas prêtes au premier et plus
+            // rien n'était sélectionné. Sans effet dès qu'une carte ou « Refermer » a la sélection.
+            for d in [0.1, 0.4, 0.9, 1.6, 2.5] { DispatchQueue.main.asyncAfter(deadline: .now() + d) { if foc == nil { foc = 0 } } }
         }
     }
 }
