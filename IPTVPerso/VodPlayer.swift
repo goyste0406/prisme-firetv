@@ -279,6 +279,9 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         if minuteTimer == nil { minuteTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.minuteCheck() } }
     }
 
+    /// le lecteur est supprimé hors du fil principal : fermer une vidéo encore en ouverture ne peut plus figer prisme
+    deinit { PreviewStop.stop(player, view: videoView) }
+
     override var preferredFocusEnvironments: [UIFocusEnvironment] { ui.interactive ? [host.view] : [catcher] }
 
     override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); DisplayMatch.apply(nil, in: view); stop() }

@@ -127,6 +127,11 @@ extension Visite {
             press(.select)          // « Rejoindre le direct » est sélectionné ; sinon, sans effet gênant (pause / barre)
             Thread.sleep(forTimeInterval: 14)
             Thread.sleep(forTimeInterval: 5); shot("B\(n)", focus: false)
+            // une fois sur deux : quitter puis rouvrir aussitôt et requitter pendant l'ouverture ; prisme doit rester vivante
+            if n % 2 == 0 {
+                press(.menu, 3); Thread.sleep(forTimeInterval: 3); press(.select); Thread.sleep(forTimeInterval: 1); press(.select)
+                Thread.sleep(forTimeInterval: 0.7); press(.menu, 2); Thread.sleep(forTimeInterval: 9); shot("B\(n)-quitte", focus: false)
+            }
         }
     }
 

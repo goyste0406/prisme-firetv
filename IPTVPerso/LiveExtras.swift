@@ -146,22 +146,30 @@ struct LiveSourceModal: View {
 }
 
 /// Aperçu vidéo en fond (muet) d'une chaîne : lecteur VLC sans son, coupé dès qu'une lecture démarre.
-/// Arrêt d'un aperçu vidéo hors du fil principal. L'arrêt de VLC attend la fin de ses propres fils, qui peuvent eux-mêmes
-/// attendre l'écran (fil principal) quand la vidéo est en train de s'ouvrir : arrêté depuis l'écran, prisme pouvait se figer.
+/// Arrêt et suppression d'un lecteur VLC hors du fil principal. Supprimer un lecteur attend la fin de ses propres fils, qui
+/// peuvent eux-mêmes attendre l'écran (fil principal) quand la vidéo est en train de s'ouvrir : chacun attendait l'autre et
+/// prisme se figeait (relevé du simulateur : LivePreviewVideo supprimée → libvlc_media_player_destroy).
 enum PreviewStop {
-    private static let queue = DispatchQueue(label: "prisme.apercu.arret", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "prisme.lecteur.arret", qos: .userInitiated, attributes: .concurrent)
     private static let group = DispatchGroup()
+    private final class Box { var player: VLCMediaPlayer?; init(_ p: VLCMediaPlayer) { player = p } }
 
-    /// à appeler depuis le fil principal ; le lecteur et sa vue sont gardés en vie jusqu'à l'arrêt complet
+    /// À appeler depuis le fil principal. Le lecteur est supprimé à part ; sa vue reste en vie jusque-là, puis est libérée
+    /// sur le fil principal. Ne pas toucher à `drawable` ici : VLC ferait attendre l'écran.
     static func stop(_ p: VLCMediaPlayer, view: UIView?) {
+        let box = Box(p)
         group.enter()
         queue.async {
-            p.stop()
-            DispatchQueue.main.async { p.drawable = nil; withExtendedLifetime(view) {}; group.leave() }
+            autoreleasepool {
+                box.player?.stop()
+                for _ in 0..<100 where box.player.map({ $0.state != .stopped }) == true { usleep(50_000) }     // 5 s au plus
+                box.player = nil
+            }
+            DispatchQueue.main.async { withExtendedLifetime(view) {}; group.leave() }
         }
     }
 
-    /// Lance `go` quand les aperçus sont arrêtés (une seule connexion chez le fournisseur), au plus tard après 2 s.
+    /// Lance `go` quand les lecteurs précédents sont arrêtés (une seule connexion chez le fournisseur), au plus tard après 2 s.
     static func whenFree(_ go: @escaping () -> Void) {
         var done = false
         let once = { if !done { done = true; go() } }
