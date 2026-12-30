@@ -111,7 +111,9 @@ extension Visite {
         // depuis le programme mis en avant : la chaîne se lance directement
         relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: 45)
         press(.down); press(.select); Thread.sleep(forTimeInterval: 2)
-        if app.buttons["st-live"].firstMatch.exists { for _ in 0..<3 where !focused().contains("Rejoindre") { press(.right) }; press(.select) }
+        // la question se reconnaît à la case sélectionnée (son identifiant est remplacé par celui de la fenêtre)
+        if focused().contains("Depuis le début") { press(.right) }
+        if focused().contains("Rejoindre") { press(.select) }
         Thread.sleep(forTimeInterval: 13); shot("G9e-direct-glisse-bas", focus: false)
         XCTAssertTrue(app.staticTexts["Chaînes"].firstMatch.waitForExistence(timeout: 12), "en direct, glisser vers le bas ouvre la liste des chaînes")
     }
