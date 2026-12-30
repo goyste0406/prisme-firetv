@@ -142,6 +142,8 @@ extension Visite {
             Thread.sleep(forTimeInterval: 1); shot("BA2-\(n)-bouton", focus: false)
             press(.select); Thread.sleep(forTimeInterval: 2); shot("BA3-\(n)-en-grand")
             XCTAssertTrue(focused().contains("Pause"), "commandes de la bande-annonce (\(n)) : \(focused())")
+            // depuis le début : sur un Mac de test lent, la bande-annonce se terminait (et se fermait) avant l'appui sur Retour
+            press(.right, 2); press(.select); press(.left, 2)
             press(.select); shot("BA4-\(n)-pause"); XCTAssertTrue(focused().contains("Lecture"), "pause (\(n)) : \(focused())")
             press(.select); press(.right); press(.select); Thread.sleep(forTimeInterval: 6); shot("BA5-\(n)-commandes-masquees", focus: false)
             back(); shot("BA6-\(n)-retour"); XCTAssertTrue(focused().contains("Bande-annonce"), "retour sur le bouton (\(n)) : \(focused())")

@@ -96,7 +96,9 @@ extension Visite {
         XCTAssertTrue(txt("Raccourcis"), "OK maintenu ouvre les raccourcis")
         // télé en direct : vers le bas, la liste des chaînes
         relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: 24)
-        press(.down, 2); press(.select); Thread.sleep(forTimeInterval: 2); press(.select); Thread.sleep(forTimeInterval: 13); shot("G9-direct-glisse-bas", focus: false)
+        for _ in 0..<6 where !focused().contains("Généraliste") && !focused().contains("DIRECT") { press(.down) }
+        press(.select); Thread.sleep(forTimeInterval: 3); press(.select); Thread.sleep(forTimeInterval: 13); shot("G9-direct-glisse-bas", focus: false)
+        XCTAssertTrue(txt("Chaînes"), "en direct, glisser vers le bas ouvre la liste des chaînes")
     }
 
     /// « Ça ne marche pas » : film avec deux sources, puis épisode ; captures sans lecture du focus pendant la vidéo
