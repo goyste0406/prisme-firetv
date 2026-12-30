@@ -146,15 +146,45 @@ struct LiveSourceModal: View {
 }
 
 /// Aperçu vidéo en fond (muet) d'une chaîne : lecteur VLC sans son, coupé dès qu'une lecture démarre.
+/// Arrêt d'un aperçu vidéo hors du fil principal. L'arrêt de VLC attend la fin de ses propres fils, qui peuvent eux-mêmes
+/// attendre l'écran (fil principal) quand la vidéo est en train de s'ouvrir : arrêté depuis l'écran, prisme pouvait se figer.
+enum PreviewStop {
+    private static let queue = DispatchQueue(label: "prisme.apercu.arret", qos: .userInitiated)
+    private static let group = DispatchGroup()
+
+    /// à appeler depuis le fil principal ; le lecteur et sa vue sont gardés en vie jusqu'à l'arrêt complet
+    static func stop(_ p: VLCMediaPlayer, view: UIView?) {
+        group.enter()
+        queue.async {
+            p.stop()
+            DispatchQueue.main.async { p.drawable = nil; withExtendedLifetime(view) {}; group.leave() }
+        }
+    }
+
+    /// Lance `go` quand les aperçus sont arrêtés (une seule connexion chez le fournisseur), au plus tard après 2 s.
+    static func whenFree(_ go: @escaping () -> Void) {
+        var done = false
+        let once = { if !done { done = true; go() } }
+        // au tour suivant : l'écran a retiré l'aperçu et demandé son arrêt
+        DispatchQueue.main.async {
+            group.notify(queue: .main, execute: once)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: once)
+        }
+    }
+}
+
 struct LivePreviewVideo: UIViewRepresentable {
     let url: URL
     final class V: UIView {
-        let player = VLCMediaPlayer()
-        var current: URL?
+        private var player: VLCMediaPlayer?
+        private var current: URL?
         func load(_ u: URL) {
             guard u != current else { return }
             current = u
-            player.stop()
+            close()
+            let player = VLCMediaPlayer()
+            self.player = player
+            player.drawable = self
             let m = VLCMedia(url: u)
             m.addOption(":no-audio")
             m.addOption(":network-caching=1200")
@@ -162,12 +192,16 @@ struct LivePreviewVideo: UIViewRepresentable {
             player.play()
             DataCount.write("aperçu vidéo : " + u.lastPathComponent)
         }
-        deinit { player.stop() }
+        func close() {
+            guard let p = player else { return }
+            player = nil
+            PreviewStop.stop(p, view: self)
+        }
     }
     func makeUIView(context: Context) -> V {
-        let v = V(); v.backgroundColor = .clear; v.player.drawable = v; v.isUserInteractionEnabled = false
+        let v = V(); v.backgroundColor = .clear; v.isUserInteractionEnabled = false
         v.load(url); return v
     }
     func updateUIView(_ v: V, context: Context) { v.load(url) }
-    static func dismantleUIView(_ v: V, coordinator: ()) { v.player.stop(); v.player.drawable = nil }
+    static func dismantleUIView(_ v: V, coordinator: ()) { v.close() }
 }

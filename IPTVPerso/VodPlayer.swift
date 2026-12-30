@@ -287,6 +287,7 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
     private func light(_ s: String) { if !isLive { Ambiance.shared.say(s, series: req.episode != nil) } }
 
     func stop() {
+        gen += 1        // une lecture encore en attente de départ ne partira plus
         light("fin")
         stallWork?.cancel(); zapWork?.cancel()
         cdTimer?.invalidate(); cdTimer = nil
@@ -372,7 +373,11 @@ final class VodPlayerController: UIViewController, VLCMediaPlayerDelegate {
         }
         player.media = media
         applyEqualizer()
-        player.play()
+        if isLive {
+            // l'aperçu vidéo de la TV en direct s'arrête d'abord (une seule connexion), sans bloquer l'écran
+            let g = gen
+            PreviewStop.whenFree { [weak self] in if let self, self.gen == g { self.player.play() } }
+        } else { player.play() }
         showOSD()
         armStall()
     }

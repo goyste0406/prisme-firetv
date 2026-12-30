@@ -90,7 +90,7 @@ final class Visite: XCTestCase {
         if ProcessInfo.processInfo.environment["ONLY"] == "maj" { miseAJour(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "gestes" { gestes(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "gestestv" { gestesDirect(); return }
-        if ProcessInfo.processInfo.environment["ONLY"] == "bloctv" { blocageDirect(); return }
+        if ProcessInfo.processInfo.environment["ONLY"]?.hasPrefix("bloctv") == true { blocageDirect(); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "audit1" { auditNavigation(1); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "audit2" { auditNavigation(2); return }
         if ProcessInfo.processInfo.environment["ONLY"] == "ba" { bandesAnnonces(); return }
