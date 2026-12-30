@@ -118,6 +118,19 @@ extension Visite {
         XCTAssertTrue(app.staticTexts["Chaînes"].firstMatch.waitForExistence(timeout: 12), "en direct, glisser vers le bas ouvre la liste des chaînes")
     }
 
+    /// Dix ouvertures d'une chaîne depuis le grand programme (aperçu vidéo en cours derrière). Le geste simulé doit ouvrir la
+    /// liste des chaînes (captures B1 à B10) ; un relevé des fils est demandé à chaque fois, pour comparer un essai figé à un bon.
+    func blocageDirect() {
+        for n in 1...10 {
+            relaunch(["-prisme.debug.tab", "live", "-prisme.debug.glisse", "d9"], wait: n == 1 ? 45 : 14)
+            press(.down); press(.select); Thread.sleep(forTimeInterval: 2)
+            press(.select)          // « Rejoindre le direct » est sélectionné ; sinon, sans effet gênant (pause / barre)
+            Thread.sleep(forTimeInterval: 14)
+            try? "\(n)".write(to: URL(fileURLWithPath: dir).appendingPathComponent("bloc-demande.txt"), atomically: true, encoding: .utf8)
+            Thread.sleep(forTimeInterval: 5); shot("B\(n)", focus: false)
+        }
+    }
+
     /// « Ça ne marche pas » : film avec deux sources, puis épisode ; captures sans lecture du focus pendant la vidéo
     func panne() {
         relaunch(["-prisme.debug.open", "film:demo:1016", "-prisme.debug.trial", "1"], wait: 16)
